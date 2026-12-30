@@ -66,6 +66,45 @@ complete implementations.
 C10 prints a proven constant string in every suite, so it measures output rather
 than arithmetic. The summary therefore also gives the geometric mean without it.
 
+## Interpreting the results
+
+**Python pays for a new process on every answer.** A real Python application would
+normally start once and do many calculations. Excluding C10, startup is this share of
+mpmath's total time (sum of medians):
+
+| Tier | mpmath + gmpy2 | mpmath, pure Python |
+|---|---:|---:|
+| Medium | 90% | 59% |
+| Large | 46% | 9% |
+| Extra-large | 2% | not run |
+
+The medium tier therefore says little about mpmath inside a long-running program; use
+the larger tiers for that. Calls from Python into GMP are not the main cost at these
+sizes: in a separate in-process check, a multiplication took 17.8 µs through mpmath and
+17.3 µs directly through gmpy2 at 33,000 bits (about 10,000 digits). At 1,000 bits, it
+took 0.37 µs and 0.09 µs, so overhead does matter for small numbers.
+
+**Dashu and libbf lose most of their time in transcendental functions**, not basic
+arithmetic. These are the best times from a one-off in-process check at 10,000 digits,
+with ratios to MPFR:
+
+| Operation | MPFR | libbf | Dashu |
+|---|---:|---:|---:|
+| Multiply | 15 µs | 39 µs (2.6×) | 40 µs (2.7×) |
+| Divide | 32 µs | 179 µs (5.6×) | 52 µs (1.6×) |
+| exp | 1.5 ms | 16.7 ms (11×) | 16.2 ms (11×) |
+| sin | 2.3 ms | 11.3 ms (5×) | 67.7 ms (29×) |
+| atan | 2.4 ms | 57.2 ms (24×) | 555 ms (236×) |
+| log | 1.0 ms | 51.7 ms (52×) | 1,673 ms (1,680×) |
+
+Dashu 0.6.5 sums a series for `log` and `atan` with little argument reduction. Its `log`
+also doubles the working precision for inputs below one, such as the √3 − 1 used here, so
+that row is an unfavorable case. The solvers deliberately call each library's own
+functions: computing `log` from `exp` by Newton's method would probably be faster in
+Dashu, but would measure this repository's code instead of the library.
+
+## Results
+
 [Six-way timings](six-way/results.md) · [Six-way samples](six-way/samples.csv)
 
 [mpmath timings](mpmath/results.md) · [mpmath samples](mpmath/samples.csv), measured
