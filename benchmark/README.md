@@ -1,18 +1,65 @@
 # Many Digits CLI benchmark
 
-Measure how long a user waits for one complete answer from each shipped solver.
-All implementations solve the same 48 cases across C01–C24: MPFR, Rust/Malachite,
-Rust/Dashu, the [native](../native/) solvers built on Arb (FLINT), CLN, and libbf, and
-[Python/mpmath](../python/) with and without gmpy2. Each problem has
-a fixed large input and a medium input one quarter its size. The large inputs
-were selected after pilot runs to keep the full suite practical on a laptop.
-The results tables list every size. C14 uses the appendix convention.
-An optional extra-large tier (`--tiers xlarge`) keeps process startup small for the
-fastest libraries. It is practical for MPFR, Arb, and mpmath with gmpy2.
+Eight implementations solve C01–C24 at two sizes, large and medium (a quarter of large):
+MPFR, Rust with [Malachite](../malachite/) and [Dashu](../dashu/), the
+[native](../native/) solvers (Arb, CLN, libbf), and [Python/mpmath](../python/) with and
+without gmpy2. All answers agree.
+
+## Results
+
+Geometric mean of time divided by MPFR's; lower is better. "One answer" is a complete
+command-line run, including startup. "Each further answer" is the cost of repeating the
+calculation in a running program.
+
+| Implementation | Startup | One answer, medium | One answer, large | Each further answer, medium | Each further answer, large |
+|---|---:|---:|---:|---:|---:|
+| MPFR | 2.5 ms | 1.00× | 1.00× | 1.00× | 1.00× |
+| Arb | 3.4 ms | 1.30× | 1.44× | 0.86× | 1.05× |
+| mpmath + gmpy2 | 47.9 ms | 15.35× | 12.33× | 5.71× | 7.08× |
+| Malachite | 2.2 ms | 1.95× | 5.57× | 9.63× | 13.01× |
+| CLN | 2.7 ms | 2.10× | 6.25× | 10.60× | 15.34× |
+| libbf | 2.0 ms | 4.26× | 14.84× | 28.02× | 34.66× |
+| mpmath, pure Python | 31.6 ms | 15.04× | 32.52× | 37.56× | 66.48× |
+| Dashu | 2.2 ms | 4.26× | 24.23× | 32.06× | 78.51× |
+
+Measured on an Apple M5 with 8 runs per case. The means leave out C10, which only prints
+a constant. The further-answer means also leave out C17 and C18, which cached constants
+make little more than a lookup in some libraries.
+
+Details: [per-problem timings](eight-way/results.md) · [samples](eight-way/samples.csv)
+
+At extra-large sizes, one answer averages 1.64× MPFR for
+[Arb](xlarge/results.md) ([samples](xlarge/samples.csv)) and 11.07× for
+[mpmath + gmpy2](mpmath-xlarge/results.md) ([samples](mpmath-xlarge/samples.csv)),
+measured in separate runs.
+
+## Interpreting the results
+
+- **mpmath:** startup is 89% of the gmpy2 version's one-answer time at medium size and
+  45% at large (57% and 9% for pure Python). Use the further-answer columns for a
+  long-running Python program. Calls from Python into GMP add little at these sizes.
+- **Higher further-answer ratios:** startup makes up much of MPFR's own one-answer time,
+  which hides its lead. The other libraries do not slow down in a running program.
+- **Algorithms:** the MPFR programs use faster methods for C16, C20, and C21, so those
+  gaps are not purely about the libraries.
+- **Dashu and libbf:** most of their time goes to transcendental functions, not basic
+  arithmetic, as this one-off in-process check at 10,000 digits shows:
+
+| Operation | MPFR | libbf | Dashu |
+|---|---:|---:|---:|
+| Multiply | 15 µs | 39 µs (2.6×) | 40 µs (2.7×) |
+| Divide | 32 µs | 179 µs (5.6×) | 52 µs (1.6×) |
+| exp | 1.5 ms | 16.7 ms (11×) | 16.2 ms (11×) |
+| sin | 2.3 ms | 11.3 ms (5×) | 67.7 ms (29×) |
+| atan | 2.4 ms | 57.2 ms (24×) | 555 ms (236×) |
+| log | 1.0 ms | 51.7 ms (52×) | 1,673 ms (1,680×) |
+
+Dashu sums a series for `log` and `atan` with little argument reduction. The `log` input,
+√3 − 1, is an unfavorable case because Dashu doubles the working precision below one.
 
 ## Reproduce
 
-From the repository root on the Apple M5 benchmark host, build every suite and run the Python 3.8+ harness.
+From the repository root, with Python 3.8 or later:
 
 ```sh
 make -C mpfr -B -j4 CFLAGS='-O3 -mcpu=apple-m5 -flto=thin -std=c11 -Wall -Wextra'
@@ -28,96 +75,25 @@ python3 benchmark/run.py --output benchmark/local-run
 python3 benchmark/run.py --output benchmark/local-xlarge --impls arb mpmath-gmpy2 --tiers xlarge
 ```
 
-Choose a fresh output directory for each run. The harness writes every timed
-sample to `samples.csv` and a per-problem comparison to `results.md`.
-Use `--impls` to run a subset; MPFR is always included as the baseline.
-On another CPU, select its corresponding Clang target. The C flags apply to the solver executables. GMP, MPFR, MPFI, FLINT, and CLN use their installed Homebrew builds. libbf is compiled from the vendored source. Cargo compiles both Rust libraries and their dependencies from source.
+The full run takes about half an hour and writes `results.md` and `samples.csv`. Use a
+fresh output directory each time. On another CPU, change the `-mcpu` target. libbf and
+the Rust libraries are compiled from source; the other C and C++ libraries are the
+installed Homebrew builds.
 
-The earlier reference run used the C Makefile's default optimization and the Rust
-release profile with Malachite 0.15.0.
+- `--impls` and `--problems` run a subset. MPFR is always included.
+- `--tiers xlarge` runs the extra-large sizes, practical for MPFR, Arb, and mpmath + gmpy2.
+- `--loop-ms 0` skips the further-answer timings.
 
-## Measurement
+## Method
 
-The harness first checks all 24 published size-10 answers for each
-implementation. At each benchmark size, it warms up each executable once,
-checks output format and agreement, and checks every subsequent answer
-against the warm-up output. The CSV includes a SHA-256 digest of stdout,
-including the final newline. The larger inputs use cross-implementation
-agreement as their correctness check.
-
-Cases run serially in a fixed shuffled order. Each case gets at least six measured
-rounds in a balanced order: each implementation takes every position, and
-follows every other implementation, equally often. Elapsed time
-includes process launch, library initialization, calculation, precision
-retries, decimal formatting, output through a pipe, and process exit.
-Compilation, answer comparison, and report generation occur outside
-the timed interval. Stderr goes to the null device.
-
-Read the per-problem ratio as the implementation’s time divided by MPFR time. A ratio
-above one favors MPFR. The geometric mean weights each problem equally.
-The sum of medians estimates the time to solve each case in a tier once.
-For millisecond-scale cases, startup and OS scheduling can account for a
-substantial share of the time. This matters most for Python, which takes tens of
-milliseconds to start. The harness measures startup separately with C10 at
-size 10, but never subtracts it. The suites also use different algorithms
-and precision checks on some problems, so these measurements apply to the
-complete implementations.
-
-C10 prints a proven constant string in every suite, so it measures output rather
-than arithmetic. The summary therefore also gives the geometric mean without it.
-
-## Interpreting the results
-
-**Python pays for a new process on every answer.** A real Python application would
-normally start once and do many calculations. Excluding C10, startup is this share of
-mpmath's total time (sum of medians):
-
-| Tier | mpmath + gmpy2 | mpmath, pure Python |
-|---|---:|---:|
-| Medium | 90% | 59% |
-| Large | 46% | 9% |
-| Extra-large | 2% | not run |
-
-The medium tier therefore says little about mpmath inside a long-running program; use
-the larger tiers for that. Calls from Python into GMP are not the main cost at these
-sizes: in a separate in-process check, a multiplication took 17.8 µs through mpmath and
-17.3 µs directly through gmpy2 at 33,000 bits (about 10,000 digits). At 1,000 bits, it
-took 0.37 µs and 0.09 µs, so overhead does matter for small numbers.
-
-**Dashu and libbf lose most of their time in transcendental functions**, not basic
-arithmetic. These are the best times from a one-off in-process check at 10,000 digits,
-with ratios to MPFR:
-
-| Operation | MPFR | libbf | Dashu |
-|---|---:|---:|---:|
-| Multiply | 15 µs | 39 µs (2.6×) | 40 µs (2.7×) |
-| Divide | 32 µs | 179 µs (5.6×) | 52 µs (1.6×) |
-| exp | 1.5 ms | 16.7 ms (11×) | 16.2 ms (11×) |
-| sin | 2.3 ms | 11.3 ms (5×) | 67.7 ms (29×) |
-| atan | 2.4 ms | 57.2 ms (24×) | 555 ms (236×) |
-| log | 1.0 ms | 51.7 ms (52×) | 1,673 ms (1,680×) |
-
-Dashu 0.6.5 sums a series for `log` and `atan` with little argument reduction. Its `log`
-also doubles the working precision for inputs below one, such as the √3 − 1 used here, so
-that row is an unfavorable case. The solvers deliberately call each library's own
-functions: computing `log` from `exp` by Newton's method would probably be faster in
-Dashu, but would measure this repository's code instead of the library.
-
-## Results
-
-[Six-way timings](six-way/results.md) · [Six-way samples](six-way/samples.csv)
-
-[mpmath timings](mpmath/results.md) · [mpmath samples](mpmath/samples.csv), measured
-later with a fresh MPFR baseline. Compare them with the six-way run in milliseconds,
-not through the MPFR ratios: short MPFR runs took about 1 ms longer when interleaved
-with Python processes, which makes mpmath's ratios look smaller in that table.
-
-[Extra-large mpmath timings](mpmath-xlarge/results.md) · [Extra-large mpmath samples](mpmath-xlarge/samples.csv)
-
-[Extra-large MPFR and Arb timings](xlarge/results.md) · [Extra-large samples](xlarge/samples.csv)
-
-[Earlier three-way timings](three-way/results.md) · [three-way samples](three-way/samples.csv)
-
-[Earlier two-way AC-power timings](native-ac/results.md) · [AC-power samples](native-ac/samples.csv)
-
-[Earlier reference timings](reference/results.md) · [Raw samples](reference/samples.csv)
+- **Correctness:** the harness checks the 24 published size-10 answers, then requires
+  every timed output to match across implementations.
+- **Order:** cases run one at a time in a fixed shuffled order. Within each case, every
+  implementation takes each position, and follows each other one, equally often.
+- **One answer:** wall time from process launch to exit, including precision retries and
+  formatting. Startup is measured with C10 at size 10 and never subtracted.
+- **Each further answer:** (T(N) − T(1)) / (N − 1), using the solvers' `--iterations N`
+  option. N gives about 100 ms of extra work and is at least 2.
+- **Caching:** libraries keep cached constants between iterations. C18 becomes a lookup
+  in MPFR, Arb, CLN, and mpmath, and C17 mostly one in mpmath. The Dashu solver uses
+  Dashu's plain float type, which recomputes constants each time.

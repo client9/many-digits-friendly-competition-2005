@@ -26,7 +26,7 @@ zeta_ui (mpfr_ptr z3, mpfr_ptr z5, mpfr_prec_t p)
   do
     {
       if (loop++)
-        fprintf (stderr, "recompute\n");
+        note ("recompute\n");
       p += MPFR_INT_CEIL_LOG2 (p) + 1;
       /* 0.39321985067869744 = log(2)/log(3+sqrt(8)) */
       n = 1 + (unsigned long)(0.39321985067869744 * (double)p);
@@ -177,8 +177,8 @@ zeta_ui (mpfr_ptr z3, mpfr_ptr z5, mpfr_prec_t p)
   mpfr_prec_round (z3, pz, MPFR_RNDN);
   mpfr_prec_round (z5, pz, MPFR_RNDN);
 }
-int
-main (int argc, char *argv[])
+static int
+solve (int argc, char *argv[])
 {
   unsigned long N = size_arg (argc, argv), M;
   mpfr_prec_t p;
@@ -186,8 +186,8 @@ main (int argc, char *argv[])
   char *lo;
   mpfr_exp_t exp_lo;
   int st, st0;
-  fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version,
-           mpfr_get_version ());
+  note ("Using GMP %s and MPFR %s\n", gmp_version,
+        mpfr_get_version ());
   st = cputime ();
   mpfr_init (i);
   mpfr_init (j);
@@ -201,7 +201,7 @@ main (int argc, char *argv[])
       mpfr_mul_ui (i, i, M, MPFR_RNDU);
       mpfr_add_ui (i, i, 4, MPFR_RNDU);
       p = mpfr_get_ui (i, MPFR_RNDU);
-      fprintf (stderr, "Setting precision to %ld\n", p);
+      note ("Setting precision to %ld\n", p);
       mpfr_set_prec (i, p);
       mpfr_set_prec (j, p);
       mpfr_set_prec (k, p);
@@ -226,11 +226,11 @@ main (int argc, char *argv[])
     }
   while (1);
   lo[N] = '\0';
-  printf ("%s\n", lo);
+  fprintf (out, "%s\n", lo);
   mpfr_free_str (lo);
   mpfr_clear (i);
   mpfr_clear (j);
   mpfr_clear (k);
-  fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+  note ("Cputime: %dms (output %dms)\n", cputime () - st, st0);
   return 0;
 }

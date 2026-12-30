@@ -2,8 +2,8 @@
    compute the first 10^N decimal digits after the decimal point of
    L = sum((1/7)^(n^3+1), n=1..infinity). */
 #include "many.h"
-int
-main (int argc, char *argv[])
+static int
+solve (int argc, char *argv[])
 {
   unsigned long N = size_arg (argc, argv), M;
   mpfr_prec_t p, q, j;
@@ -11,8 +11,8 @@ main (int argc, char *argv[])
   char *lo;
   mpfr_exp_t exp_lo;
   int st, st0;
-  fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version,
-           mpfr_get_version ());
+  note ("Using GMP %s and MPFR %s\n", gmp_version,
+        mpfr_get_version ());
   st = cputime ();
   mpfr_init (i);
   M = N;
@@ -25,7 +25,7 @@ main (int argc, char *argv[])
       mpfr_mul_ui (i, i, M, MPFR_RNDU);
       mpfr_add_ui (i, i, 1, MPFR_RNDU);
       q = mpfr_get_ui (i, MPFR_RNDU);
-      fprintf (stderr, "Truncating L to %lu digits\n", q);
+      note ("Truncating L to %lu digits\n", q);
       lo = (char *)malloc (q + 3);
       memset (lo, '0', q + 2);
       lo[1] = '.';
@@ -36,7 +36,7 @@ main (int argc, char *argv[])
       mpfr_mul_ui (i, i, M, MPFR_RNDU);
       mpfr_add_ui (i, i, 1, MPFR_RNDU);
       p = mpfr_get_ui (i, MPFR_RNDU);
-      fprintf (stderr, "Setting precision to %ld\n", p);
+      note ("Setting precision to %ld\n", p);
       mpfr_set_prec (i, p);
       mpfr_set_str (i, lo, 7, MPFR_RNDN);
       free (lo);
@@ -49,9 +49,9 @@ main (int argc, char *argv[])
     }
   while (1);
   lo[N - 1] = '\0';
-  printf ("0%s\n", lo);
+  fprintf (out, "0%s\n", lo);
   mpfr_free_str (lo);
   mpfr_clear (i);
-  fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+  note ("Cputime: %dms (output %dms)\n", cputime () - st, st0);
   return 0;
 }

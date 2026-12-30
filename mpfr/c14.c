@@ -1,7 +1,7 @@
 #include "many.h"
 
-int
-main (int argc, char **argv)
+static int
+solve (int argc, char **argv)
 {
   int printed = argc == 3 && !strcmp (argv[2], "--printed");
   unsigned long n = size_arg (argc - printed, argv);
@@ -20,6 +20,7 @@ main (int argc, char **argv)
   mpz_mul (b, b, scale);
   mpz_cdiv_q (b, b, a);
   mpz_sub (b, scale, b);
-  gmp_printf ("%0*Zd\n", (int)n, b);
+  gmp_fprintf (out, "%0*Zd\n", (int)n, b);
   mpz_clears (a, b, c, scale, NULL);
+  return 0;
 }

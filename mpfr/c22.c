@@ -51,8 +51,8 @@ compose (mpfr_t *u, size_t count, mpfr_prec_t p)
   return y;
 }
 
-int
-main (int argc, char **argv)
+static int
+solve (int argc, char **argv)
 {
   unsigned long n = size_arg (argc, argv);
   for (unsigned long m = n + 16;; m += 16)
@@ -86,7 +86,7 @@ main (int argc, char **argv)
       if (ok)
         {
           digits[n] = 0;
-          puts (digits);
+          fprintf (out, "%s\n", digits);
         }
       mpfr_free_str (digits);
       if (ok)

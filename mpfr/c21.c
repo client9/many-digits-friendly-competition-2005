@@ -1,6 +1,6 @@
 #include "many.h"
-int
-main (int argc, char *argv[])
+static int
+solve (int argc, char *argv[])
 {
   unsigned long N = size_arg (argc, argv), M;
   int st, st0;
@@ -8,8 +8,8 @@ main (int argc, char *argv[])
   mpfr_prec_t Q, p, q, newq;
   char *lo;
   mpfr_exp_t exp_lo;
-  fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version,
-           mpfr_get_version ());
+  note ("Using GMP %s and MPFR %s\n", gmp_version,
+        mpfr_get_version ());
   st = cputime ();
   mpfr_init2 (x, 32);
   mpfr_init (y);
@@ -19,7 +19,7 @@ main (int argc, char *argv[])
   mpfr_set_d (y, LOG2_10, MPFR_RNDU);
   mpfr_mul_ui (y, y, M, MPFR_RNDU);
   Q = mpfr_get_ui (y, MPFR_RNDU);
-  fprintf (stderr, "Target precision is %lu\n", Q);
+  note ("Target precision is %lu\n", Q);
   /* initialization */
   mpfr_set_prec (x, 2);
   mpfr_set_d (x, 1.3, MPFR_RNDN);
@@ -40,7 +40,7 @@ main (int argc, char *argv[])
           mpfr_set_d (y, LOG2_10, MPFR_RNDU);
           mpfr_mul_ui (y, y, M, MPFR_RNDU);
           Q = mpfr_get_ui (y, MPFR_RNDU);
-          fprintf (stderr, "Target precision is %lu\n", Q);
+          note ("Target precision is %lu\n", Q);
           newq = Q;
         }
       p = newq + 4;
@@ -69,12 +69,12 @@ main (int argc, char *argv[])
     }
   lo++; /* to skip the initial 1 */
   lo[N] = '\0';
-  printf ("%s\n", lo);
+  fprintf (out, "%s\n", lo);
   mpfr_free_str (lo - 1);
   mpfr_clear (x);
   mpfr_clear (y);
   mpfr_clear (z);
   mpfr_clear (u);
-  fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+  note ("Cputime: %dms (output %dms)\n", cputime () - st, st0);
   return 0;
 }

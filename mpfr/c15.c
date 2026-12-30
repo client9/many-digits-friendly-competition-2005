@@ -140,8 +140,8 @@ bernoulli (mpz_t *b, unsigned long n)
     }
   return b;
 }
-int
-main (int argc, char *argv[])
+static int
+solve (int argc, char *argv[])
 {
   unsigned long N = size_arg (argc, argv), M, k, n;
   mpfr_prec_t p;
@@ -153,8 +153,8 @@ main (int argc, char *argv[])
   unsigned long Bm = 0; /* number of allocated B[] */
   int overflow;
   mpz_t P, Q;
-  fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version,
-           mpfr_get_version ());
+  note ("Using GMP %s and MPFR %s\n", gmp_version,
+        mpfr_get_version ());
   st = cputime ();
   mpfr_init (i);
   mpfr_init (j);
@@ -175,7 +175,7 @@ main (int argc, char *argv[])
       mpfr_mul_ui (i, i, M, MPFR_RNDU);
       mpfr_add_ui (i, i, 6, MPFR_RNDU);
       p = mpfr_get_ui (i, MPFR_RNDU);
-      fprintf (stderr, "Setting precision to %ld\n", p);
+      note ("Setting precision to %ld\n", p);
       mpfr_set_prec (i, p);
       mpfr_set_prec (j, p);
       mpfr_set_prec (t, p);
@@ -211,9 +211,9 @@ main (int argc, char *argv[])
           if (mpfr_get_exp (t) + (mpfr_exp_t)p < 0)
             break;
         }
-      fprintf (stderr, "Psi(n) needed %lu terms\n", k);
-      fprintf (stderr, "last B[2k] has %lu bits\n", mpz_sizeinbase (B[k], 2));
-      fprintf (stderr, "bernoulli took %dms\n", stb);
+      note ("Psi(n) needed %lu terms\n", k);
+      note ("last B[2k] has %lu bits\n", mpz_sizeinbase (B[k], 2));
+      note ("bernoulli took %dms\n", stb);
 #else
       h (P, Q, 0, 10 * N - 1, p, MPFR_RNDD);
       mpfr_set_z (s, P, MPFR_RNDN);
@@ -221,7 +221,7 @@ main (int argc, char *argv[])
       mpfr_neg (s, s, MPFR_RNDN);
 #endif
       st0 = cputime () - st0;
-      fprintf (stderr, "Psi(n) needed %dms\n", st0);
+      note ("Psi(n) needed %dms\n", st0);
       /* now compute R(n^2+1) and subtract it to s */
       st0 = cputime ();
       mpfr_set_ui (j, 1, MPFR_RNDN); /* 1/(2k+1)!/z^(2k) */
@@ -263,8 +263,8 @@ main (int argc, char *argv[])
             break;
         }
       st0 = cputime () - st0;
-      fprintf (stderr, "Psi(n^2+1) needed %lu terms and %dms\n", k, st0);
-      fprintf (stderr, "bernoulli took %dms\n", stb);
+      note ("Psi(n^2+1) needed %lu terms and %dms\n", k, st0);
+      note ("bernoulli took %dms\n", stb);
       if (overflow)
         mpfr_set_prec (i, p);
       /* add log((n^2+1)/n), or log(n^2+1) for USE_H */
@@ -303,7 +303,7 @@ main (int argc, char *argv[])
   while (1);
   lo += e;
   lo[N] = '\0';
-  printf ("%s\n", lo);
+  fprintf (out, "%s\n", lo);
   mpfr_free_str (lo - e);
   while (Bm--)
     mpz_clear (B[Bm]);
@@ -315,6 +315,6 @@ main (int argc, char *argv[])
   mpz_clear (tmp);
   mpz_clear (P);
   mpz_clear (Q);
-  fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+  note ("Cputime: %dms (output %dms)\n", cputime () - st, st0);
   return 0;
 }

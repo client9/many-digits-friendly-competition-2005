@@ -1,8 +1,8 @@
 #define USE_MPFI
 #include "many.h"
 #define THRES_EXP (1 << 25)
-int
-main (int argc, char *argv[])
+static int
+solve (int argc, char *argv[])
 {
   unsigned long N = size_arg (argc, argv), k, ok, flag = 0;
   if (N < 4)
@@ -16,12 +16,12 @@ main (int argc, char *argv[])
   mpfi_t fib0, fib1, fibtmp;
   mpfi_t num, den, renorm;
   int st;
-  fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version,
-           mpfr_get_version ());
+  note ("Using GMP %s and MPFR %s\n", gmp_version,
+        mpfr_get_version ());
   st = cputime ();
   /* initial estimate of the working precision */
   p = 100;
-  fprintf (stderr, "Setting initial precision to %ld\n", p);
+  note ("Setting initial precision to %ld\n", p);
   mpfi_init2 (fib0, p);
   mpfi_init2 (fib1, p);
   mpfi_init2 (fibtmp, p);
@@ -122,7 +122,7 @@ main (int argc, char *argv[])
           mpfr_free_str (lo);
           mpfr_free_str (hi);
           p = p + p / 10;
-          fprintf (stderr, "Increasing precision to %ld.\n", p);
+          note ("Increasing precision to %ld.\n", p);
           mpfi_set_prec (num, p);
           mpfi_set_prec (den, p);
           mpfi_set_prec (fib0, p);
@@ -138,9 +138,9 @@ main (int argc, char *argv[])
   mpfi_clear (fibtmp);
   mpfi_clear (fib0);
   mpfi_clear (fib1);
-  printf ("%s\n", lo);
+  fprintf (out, "%s\n", lo);
   mpfr_free_str (lo);
   mpfr_free_str (hi);
-  fprintf (stderr, "Cputime: %dms\n", cputime () - st);
+  note ("Cputime: %dms\n", cputime () - st);
   return 0;
 }

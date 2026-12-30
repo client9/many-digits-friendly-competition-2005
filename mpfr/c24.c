@@ -10,8 +10,8 @@
 N      10 20 50 100 200 500 1000
 pmin   40 39 42 43 42 46      46
 */
-int
-main (int argc, char *argv[])
+static int
+solve (int argc, char *argv[])
 {
   unsigned long N = size_arg (argc, argv);
   if (N < 2)
@@ -26,13 +26,13 @@ main (int argc, char *argv[])
   unsigned long i, j;
   int st, ok;
   mpz_t fib;
-  fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version,
-           mpfr_get_version ());
+  note ("Using GMP %s and MPFR %s\n", gmp_version,
+        mpfr_get_version ());
   st = cputime ();
   mpz_init (fib);
   /* initial estimate of the working precision */
   p = 46;
-  fprintf (stderr, "Setting initial precision to %ld\n", p);
+  note ("Setting initial precision to %ld\n", p);
   A = malloc (N * sizeof (mpfi_t *));
   b = malloc (N * sizeof (mpfi_t));
   for (i = 0; i < N; i++)
@@ -75,7 +75,7 @@ main (int argc, char *argv[])
       else
         {
           p += p / 10;
-          fprintf (stderr, "Increasing precision to %ld\n", p);
+          note ("Increasing precision to %ld\n", p);
           for (i = 0; i < N; i++)
             {
               mpfi_set_prec (b[i], p);
@@ -95,9 +95,9 @@ main (int argc, char *argv[])
   free (b);
   free (A);
   mpz_clear (fib);
-  printf ("%s\n", lo + (lo[0] == '-'));
+  fprintf (out, "%s\n", lo + (lo[0] == '-'));
   mpfr_free_str (lo);
   mpfr_free_str (hi);
-  fprintf (stderr, "Cputime: %dms\n", cputime () - st);
+  note ("Cputime: %dms\n", cputime () - st);
   return 0;
 }

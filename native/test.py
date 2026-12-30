@@ -72,6 +72,9 @@ cases += [(("c24", n), matrix(n, True, n - 1, n)) for n in range(2, 25)]
 # No exact reference here: the backends must agree with each other.
 cases += [((f"c{i:02}", n), None) for i in range(1, 25) for n in (4, 37, 100)]
 cases += [(("c23", 300), None), (("c24", 120), None)]
+# Repeats reuse memory and cached constants, and must not change the answer.
+cases += [((f"c{i:02}", 10, "--iterations", 3), answer) for i, answer in enumerate(TABLE1, 1)]
+cases += [(("c14", 10, "--printed", "--iterations", 2), "8985176232")]
 
 
 def check(case):
@@ -94,7 +97,9 @@ for backend in BACKENDS:
     for args in ([], ["c01"], ["c01", ""], ["c01", "0"], ["c01", "-1"], ["c01", "+10"],
                  ["c01", " 10"], ["c01", "10x"], ["c01", "10000001"], ["c01", "9" * 30],
                  ["c", "10"], ["c00", "10"], ["c25", "10"], ["", "10"], ["c23", "3"],
-                 ["c24", "1"], ["c01", "10", "--printed"], ["c14", "10", "--other"]):
+                 ["c24", "1"], ["c01", "10", "--printed"], ["c14", "10", "--other"],
+                 ["c01", "10", "--iterations"], ["c01", "10", "--iterations", "0"],
+                 ["c01", "10", "--iterations", "2x"], ["c01", "--iterations", "2"]):
         result = execute(backend, *args)
         assert result.returncode == 2 and not result.stdout, (backend, args, result)
 print(f"{len(cases)} cases passed on {', '.join(BACKENDS)}, plus argument checks.")

@@ -28,6 +28,9 @@ def execute(args, env):
 cases = [((f"c{i:02}", 10), answer) for i, answer in enumerate(TABLE1, 1)]
 cases += [(("C14", 10, "--printed"), "8985176232"), (("c13", 2), "00"),
           (("c23", 4), "3600000000"), (("c23", 5), "3931200000"), (("c24", 2), "5000000000")]
+# Repeats reuse cached constants and must not change the answer.
+cases += [((f"c{i:02}", 10, "--iterations", 3), answer) for i, answer in enumerate(TABLE1, 1)]
+cases += [(("c14", 10, "--printed", "--iterations", 2), "8985176232")]
 # Longer answers must have the right length, extend Table 1, and match across backends.
 cases += [((f"c{i:02}", 100), None) for i in range(1, 25)]
 
@@ -57,5 +60,7 @@ with ThreadPoolExecutor(4) as pool:
     list(pool.map(check, cases))
     list(pool.map(reject, [[], ["c01"], ["c01", ""], ["c01", "0"], ["c01", "-1"], ["c01", "+10"],
                            ["c01", " 10"], ["c01", "10x"], ["c01", "10000001"], ["c25", "10"],
-                           ["", "10"], ["c23", "3"], ["c24", "1"], ["c01", "10", "--printed"]]))
+                           ["", "10"], ["c23", "3"], ["c24", "1"], ["c01", "10", "--printed"],
+                           ["c01", "10", "--iterations"], ["c01", "10", "--iterations", "0"],
+                           ["c01", "10", "--iterations", "2x"], ["c01", "--iterations", "2"]]))
 print(f"{len(cases)} cases passed on {len(ENVIRONMENTS)} mpmath backend(s), plus argument checks.")

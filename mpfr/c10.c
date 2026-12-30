@@ -48,12 +48,13 @@
 */
 #include "many.h"
 
-int
-main (int argc, char **argv)
+static int
+solve (int argc, char **argv)
 {
   unsigned long n = size_arg (argc, argv);
   /* (1+x-x^2)^3 = 7+x-5x^3 since x^5=2. The result is exactly 1. */
   while (n--)
-    putchar ('0');
-  putchar ('\n');
+    putc ('0', out);
+  putc ('\n', out);
+  return 0;
 }

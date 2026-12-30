@@ -96,8 +96,8 @@ compsin (mpfr_t s, mpfr_prec_t p)
   mpfr_sqrt (s, s, MPFR_RNDN);       /* err < 10.7 * 2^(-p) */
   mpfr_clears (x, y, z, (void *)0);
 }
-int
-main (int argc, char *argv[])
+static int
+solve (int argc, char *argv[])
 {
   unsigned long N = size_arg (argc, argv), n;
   mpfr_prec_t p;
@@ -105,12 +105,12 @@ main (int argc, char *argv[])
   mpz_t z1, z2;
   int st, st1;
   unsigned long *l;
-  fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version,
-           mpfr_get_version ());
+  note ("Using GMP %s and MPFR %s\n", gmp_version,
+        mpfr_get_version ());
   st = cputime ();
   /* initial estimate of the working precision */
   p = (mpfr_prec_t)(3.45 * (double)N + 17.0);
-  fprintf (stderr, "Setting initial precision to %ld\n", p);
+  note ("Setting initial precision to %ld\n", p);
   mpfr_init (s);
   mpz_init (z1);
   mpz_init (z2);
@@ -118,24 +118,24 @@ main (int argc, char *argv[])
     {
       st1 = cputime ();
       compsin (s, p);
-      fprintf (stderr, "Computing X took %dms\n", cputime () - st1);
+      note ("Computing X took %dms\n", cputime () - st1);
       l = confrac (s, &n, p);
-      fprintf (stderr, "found %lu partial quotients\n", n);
+      note ("found %lu partial quotients\n", n);
       if (n >= N)
         break;
       else
         {
           free (l);
           p += p / 10;
-          fprintf (stderr, "Increasing precision to %ld\n", p);
+          note ("Increasing precision to %ld\n", p);
         }
     }
   while (1);
-  printf ("%lu\n", l[N - 1]);
+  fprintf (out, "%lu\n", l[N - 1]);
   mpfr_clear (s);
   mpz_clear (z1);
   mpz_clear (z2);
   free (l);
-  fprintf (stderr, "Cputime: %dms\n", cputime () - st);
+  note ("Cputime: %dms\n", cputime () - st);
   return 0;
 }

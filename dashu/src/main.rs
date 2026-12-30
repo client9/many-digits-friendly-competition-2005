@@ -310,25 +310,7 @@ fn solve(id: u8, n: usize, p: usize, printed: bool) -> String {
     };
     fraction(x, n)
 }
-pub fn run(args: Vec<String>) {
-    let id = args
-        .first()
-        .and_then(|s| s.trim_start_matches(['c', 'C']).parse::<u8>().ok())
-        .unwrap_or(0);
-    let n = args
-        .get(1)
-        .and_then(|s| s.parse::<usize>().ok())
-        .unwrap_or(0);
-    let printed = id == 14 && args.get(2).is_some_and(|s| s == "--printed");
-    if !(1..=24).contains(&id)
-        || !(1..=10_000_000).contains(&n)
-        || args.len() != 2 + usize::from(printed)
-        || (id == 23 && n < 4)
-        || (id == 24 && n < 2)
-    {
-        eprintln!("Usage: many-digits C01..C24 SIZE [--printed for C14]");
-        std::process::exit(2);
-    }
+fn answer(id: u8, n: usize, printed: bool) -> String {
     let mut p = 4 * n
         + 64
         + match id {
@@ -354,7 +336,37 @@ pub fn run(args: Vec<String>) {
             answer = check;
         }
     }
-    println!("{answer}");
+    answer
+}
+pub fn run(mut args: Vec<String>) {
+    let mut count = 1;
+    if args.len() > 3 && args[args.len() - 2] == "--iterations" {
+        count = args.pop().unwrap().parse::<u32>().unwrap_or(0);
+        args.pop();
+    }
+    let id = args
+        .first()
+        .and_then(|s| s.trim_start_matches(['c', 'C']).parse::<u8>().ok())
+        .unwrap_or(0);
+    let n = args
+        .get(1)
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(0);
+    let printed = id == 14 && args.get(2).is_some_and(|s| s == "--printed");
+    if !(1..=24).contains(&id)
+        || !(1..=10_000_000).contains(&n)
+        || !(1..=10_000_000).contains(&count)
+        || args.len() != 2 + usize::from(printed)
+        || (id == 23 && n < 4)
+        || (id == 24 && n < 2)
+    {
+        eprintln!("Usage: many-digits C01..C24 SIZE [--printed for C14] [--iterations COUNT]");
+        std::process::exit(2);
+    }
+    for _ in 1..count {
+        std::hint::black_box(answer(id, n, printed));
+    }
+    println!("{}", answer(id, n, printed));
 }
 
 fn main() {

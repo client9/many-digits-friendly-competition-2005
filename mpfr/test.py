@@ -19,15 +19,18 @@ for i, expected in enumerate(answers, 1):
     actual = run(i, "10")
     assert actual == expected, (i, actual, expected)
     longer = run(i, "100")
+    assert run(i, "100", "--iterations", "3") == longer, i
     if i <= 12 or i in (17, 18, 19, 21, 22):
         assert longer.startswith(expected), (i, longer)
     assert longer.isdigit(), (i, longer)
     if i != 20:
         assert len(longer) == (10 if i >= 23 else 100), (i, longer)
 assert run(14, "10", "--printed") == "8985176232"
+assert run(14, "10", "--printed", "--iterations", "2") == "8985176232"
 assert run(13, "2") == "00"
 assert run(23, "4") == "3600000000"
 assert run(23, "5") == "3931200000"
-for args in ([], ["0"], ["-1"], ["10x"]):
+for args in ([], ["0"], ["-1"], ["10x"], ["10", "--iterations"], ["10", "--iterations", "0"],
+             ["10", "--iterations", "2x"], ["--iterations", "2"]):
     assert subprocess.run(["./c01", *args], capture_output=True).returncode == 2
 print("All 24 Table 1 answers and size-100 smoke tests passed.")

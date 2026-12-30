@@ -19,7 +19,11 @@ fn published_answers() {
     for (i, expected) in answers.split_whitespace().enumerate() {
         let problem = format!("C{:02}", i + 1);
         assert_eq!(answer(&problem, &["10"]), expected, "{problem}");
+        let repeated = answer(&problem, &["10", "--iterations", "3"]);
+        assert_eq!(repeated, expected, "{problem} repeated");
     }
     assert_eq!(answer("C14", &["10", "--printed"]), "8985176232");
+    let repeated = answer("C14", &["10", "--printed", "--iterations", "2"]);
+    assert_eq!(repeated, "8985176232");
     assert_eq!(answer("C16", &["100"]).len(), 100);
 }

@@ -18,4 +18,4 @@ splitting of a central-binomial series for Catalan’s constant. Floating-point
 results are checked by repeating the calculation at higher precision.
 
 See the [benchmark instructions](../benchmark/README.md) for CPU-targeted
-builds and the full three-way comparison.
+builds and the full comparison.

@@ -237,18 +237,7 @@ static char *solve(int id,unsigned long n,int printed){
 static long whole_number(const char *s){
     return *s&&strspn(s,"0123456789")==strlen(s)?strtol(s,NULL,10):0;
 }
-int main(int argc,char **argv){
-    long id=argc<3?0:whole_number(argv[1]+(*argv[1]=='C'||*argv[1]=='c'));
-    long n=argc<3?0:whole_number(argv[2]);
-    int printed=argc==4&&id==14&&!strcmp(argv[3],"--printed");
-    if(id<1||id>24||n<1||n>10000000||argc!=3+printed||(id==23&&n<4)||(id==24&&n<2)){
-        fprintf(stderr,"Usage: %s C01..C24 SIZE [--printed for C14]\n"
-                "SIZE is 1..10000000, at least 4 for C23 and 2 for C24.\n",argv[0]);
-        return 2;
-    }
-#ifdef USE_LIBBF
-    bf_context_init(&context,resize,NULL);
-#endif
+static char *answer(int id,unsigned long n,int printed){
     /* C23 and C24 print ten digits whatever the dimension. The C24 matrix
        is well conditioned (eigenvalues about 0.70 to 3.12 for n up to 300),
        so elimination loses only a few bits. */
@@ -257,13 +246,31 @@ int main(int argc,char **argv){
     for(;;){
         used=0;char *s=solve(id,n,printed);
 #ifdef USE_ARB
-        if(s){puts(s);free(s);break;}
+        if(s)return s;
 #else
-        if(s&&(id==10||(last&&!strcmp(last,s)))){puts(s);free(s);break;}
+        if(s&&(id==10||(last&&!strcmp(last,s)))){free(last);return s;}
 #endif
         free(last);last=s;bits+=bits/4+32;
     }
-    free(last);release_pool();
+}
+int main(int argc,char **argv){
+    long count=1;const char *program=argv[0];
+    if(argc>4&&!strcmp(argv[argc-2],"--iterations")){count=whole_number(argv[argc-1]);argc-=2;}
+    long id=argc<3?0:whole_number(argv[1]+(*argv[1]=='C'||*argv[1]=='c'));
+    long n=argc<3?0:whole_number(argv[2]);
+    int printed=argc==4&&id==14&&!strcmp(argv[3],"--printed");
+    if(id<1||id>24||n<1||n>10000000||count<1||count>10000000||argc!=3+printed||(id==23&&n<4)||(id==24&&n<2)){
+        fprintf(stderr,"Usage: %s C01..C24 SIZE [--printed for C14] [--iterations COUNT]\n"
+                "SIZE and COUNT are 1..10000000. SIZE is at least 4 for C23 and 2 for C24.\n",program);
+        return 2;
+    }
+#ifdef USE_LIBBF
+    bf_context_init(&context,resize,NULL);
+#endif
+    /* Repeats keep each library's cached constants, as a long-running program would. */
+    while(--count)free(answer(id,n,printed));
+    char *s=answer(id,n,printed);
+    puts(s);free(s);release_pool();
 #ifdef USE_LIBBF
     bf_context_end(&context);
 #endif

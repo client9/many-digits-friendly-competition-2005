@@ -1,11 +1,11 @@
-"""Print one Many Digits answer using mpmath: solver.py C01..C24 SIZE [--printed for C14]."""
+"""Print one Many Digits answer using mpmath: solver.py C01..C24 SIZE [--printed for C14] [--iterations COUNT]."""
 import sys
 
 from mpmath import mp, mpf
 from mpmath.libmp import MPZ
 
-USAGE = """Usage: solver.py C01..C24 SIZE [--printed for C14]
-SIZE is 1..10000000, at least 4 for C23 and 2 for C24."""
+USAGE = """Usage: solver.py C01..C24 SIZE [--printed for C14] [--iterations COUNT]
+SIZE and COUNT are 1..10000000. SIZE is at least 4 for C23 and 2 for C24."""
 
 
 def fraction_digits(x, n):
@@ -194,13 +194,20 @@ def whole_number(s):
 def main():
     sys.set_int_max_str_digits(0)
     args = sys.argv[1:]
+    count = 1
+    if len(args) > 3 and args[-2] == "--iterations":
+        count = whole_number(args[-1])
+        args = args[:-2]
     problem = whole_number(args[0][args[0][:1] in ("C", "c"):]) if len(args) > 1 else 0
     n = whole_number(args[1]) if len(args) > 1 else 0
     printed = problem == 14 and args[2:] == ["--printed"]
     minimum = {23: 4, 24: 2}.get(problem, 1)
-    if not 1 <= problem <= 24 or not minimum <= n <= 10_000_000 or len(args) != 2 + printed:
+    if not 1 <= problem <= 24 or not minimum <= n <= 10_000_000 or not 1 <= count <= 10_000_000 or len(args) != 2 + printed:
         print(USAGE, file=sys.stderr)
         sys.exit(2)
+    # Repeats keep mpmath's cached constants, as a long-running program would.
+    for _ in range(count - 1):
+        answer(problem, n, printed)
     print(answer(problem, n, printed))
 
 

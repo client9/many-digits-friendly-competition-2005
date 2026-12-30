@@ -7,8 +7,8 @@
                                 to be < 2Pi and pass that remainder on
                                 to mpfr_sin
 */
-int
-main (int argc, char *argv[])
+static int
+solve (int argc, char *argv[])
 {
   unsigned long N = size_arg (argc, argv), M;
   mpfr_prec_t p;
@@ -16,8 +16,8 @@ main (int argc, char *argv[])
   char *lo;
   mpfr_exp_t exp_lo;
   int st, st0;
-  fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version,
-           mpfr_get_version ());
+  note ("Using GMP %s and MPFR %s\n", gmp_version,
+        mpfr_get_version ());
   st = cputime ();
   mpfr_init (i);  /* target result precision */
   mpfr_init (pi); /* pi to target precision */
@@ -33,7 +33,7 @@ main (int argc, char *argv[])
       mpfr_set_d (i, LOG2_10, MPFR_RNDU);
       mpfr_mul_ui (i, i, M, MPFR_RNDU);
       p = mpfr_get_ui (i, MPFR_RNDU);
-      fprintf (stderr, "Setting precision to %ld\n", p);
+      note ("Setting precision to %ld\n", p);
       mpfr_set_prec (i, p);
       mpfr_set_prec (j, 120640); /*    6^6^6   fits in this   */
       mpfr_set_prec (m, 120640);
@@ -58,11 +58,11 @@ main (int argc, char *argv[])
   while (1);
   /* lo ++; this result is positive */
   lo[N] = '\0';
-  printf ("%s\n", lo);
+  fprintf (out, "%s\n", lo);
   mpfr_free_str (lo);
   mpfr_clear (i);
   mpfr_clear (j);
   mpfr_clears (k, m, pi, NULL);
-  fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+  note ("Cputime: %dms (output %dms)\n", cputime () - st, st0);
   return 0;
 }

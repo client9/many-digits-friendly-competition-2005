@@ -41,8 +41,8 @@
      <= 2^(-p) + 10 * 2^(-p) / (1 - (27/32)^2) <= 36 * 2^(-p) <= 2^(6-p).
 */
 #include "many.h"
-int
-main (int argc, char *argv[])
+static int
+solve (int argc, char *argv[])
 {
   unsigned long N = size_arg (argc, argv), M;
   mpfr_prec_t p;
@@ -50,8 +50,8 @@ main (int argc, char *argv[])
   char *lo;
   mpfr_exp_t exp_lo;
   int st, st0;
-  fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version,
-           mpfr_get_version ());
+  note ("Using GMP %s and MPFR %s\n", gmp_version,
+        mpfr_get_version ());
   st = cputime ();
   mpfr_init (i);
   M = N + 1;
@@ -63,7 +63,7 @@ main (int argc, char *argv[])
       mpfr_mul_ui (i, i, M, MPFR_RNDU);
       mpfr_add_ui (i, i, 6, MPFR_RNDU);
       p = mpfr_get_ui (i, MPFR_RNDU);
-      fprintf (stderr, "Setting precision to %ld\n", p);
+      note ("Setting precision to %ld\n", p);
       mpfr_set_prec (i, p);
       mpfr_const_pi (i, MPFR_RNDN);
       mpfr_ui_div (i, 1, i, MPFR_RNDN);
@@ -84,9 +84,9 @@ main (int argc, char *argv[])
   while (1);
   lo++;
   lo[N] = '\0';
-  printf ("%s\n", lo);
+  fprintf (out, "%s\n", lo);
   mpfr_free_str (lo - 1);
   mpfr_clear (i);
-  fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+  note ("Cputime: %dms (output %dms)\n", cputime () - st, st0);
   return 0;
 }
