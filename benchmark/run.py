@@ -1,7 +1,8 @@
-"""Compare standalone solver latency. Run from any directory after building both suites."""
+"""Compare standalone solver latency. Run from any directory after building all three suites."""
 import argparse
 import csv
 import hashlib
+from itertools import permutations
 from pathlib import Path
 import platform
 import random
@@ -10,7 +11,8 @@ import subprocess
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-BIN = {"mpfr": ROOT / "mpfr", "malachite": ROOT / "malachite/target/release"}
+BIN = {"mpfr": ROOT / "mpfr", "malachite": ROOT / "malachite/target/release",
+       "dashu": ROOT / "dashu/target/release"}
 # Each problem has its own size unit and cost curve.
 LARGE = [10000, 30000, 10000, 10000, 10000, 10000, 30000, 10000, 10000,
          1000000, 10000, 10000, 2000, 1000, 1000, 2000, 500, 10000, 5000,
@@ -23,6 +25,8 @@ ANSWERS = """5645109298 9301913671 9094952410 0891129268 3313036085 1237676104
 
 def invoke(impl, problem, size, timeout):
     cmd = [BIN[impl] / problem, str(size)]
+    if impl == "dashu":
+        cmd = [BIN[impl] / "many-digits-dashu", problem, str(size)]
     start = time.perf_counter_ns()
     result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             check=True, timeout=timeout)
@@ -47,11 +51,11 @@ def metadata():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="new results directory")
-    parser.add_argument("--pairs", type=int, default=6, help="even number of measured pairs per case")
+    parser.add_argument("--rounds", "--pairs", type=int, default=6, help="measured rounds per case (multiple of six)")
     parser.add_argument("--timeout", type=float, default=120, help="seconds per invocation")
     args = parser.parse_args()
-    if args.pairs < 2 or args.pairs % 2 or args.timeout <= 0:
-        parser.error("use a positive timeout and an even number of pairs >= 2")
+    if args.rounds < 6 or args.rounds % 6 or args.timeout <= 0:
+        parser.error("use a positive timeout and a positive multiple of six rounds")
     host = metadata()
     cases = []
     for i, size in enumerate(LARGE, 1):
@@ -66,7 +70,7 @@ def main():
     summaries = {}
     with (args.output / "samples.csv").open("w", newline="") as file:
         writer = csv.writer(file)
-        writer.writerow(["problem", "tier", "size", "pair", "position", "implementation", "elapsed_ns", "stdout_sha256"])
+        writer.writerow(["problem", "tier", "size", "round", "position", "implementation", "elapsed_ns", "stdout_sha256"])
         for problem, tier, size in cases:
             baseline = invoke("mpfr", problem, size, args.timeout)[1]
             digits = baseline[:-1]
@@ -74,12 +78,14 @@ def main():
             if (baseline[-1:] != b"\n" or not digits.isdigit()
                     or (problem != "c20" and len(digits) != expected_len)):
                 raise ValueError(f"invalid output from {problem} at {size}")
-            if invoke("malachite", problem, size, args.timeout)[1] != baseline:
-                raise ValueError(f"implementations disagree for {problem} at {size}")
+            for impl in ("malachite", "dashu"):
+                if invoke(impl, problem, size, args.timeout)[1] != baseline:
+                    raise ValueError(f"{impl} disagrees for {problem} at {size}")
             digest = hashlib.sha256(baseline).hexdigest()
             samples = {impl: [] for impl in BIN}
-            for pair in range(args.pairs):
-                order = list(BIN) if pair % 2 == 0 else list(reversed(BIN))
+            orders = list(permutations(BIN))
+            for pair in range(args.rounds):
+                order = orders[pair % len(orders)]
                 for pos, impl in enumerate(order, 1):
                     elapsed, answer = invoke(impl, problem, size, args.timeout)
                     if answer != baseline:
@@ -89,19 +95,18 @@ def main():
             file.flush()
             summaries[problem, tier] = (size, *(statistics.median(v) for v in samples.values()))
     lines = ["# CLI benchmark results", "", " · ".join(host), "",
-             f"Each cell reports the median wall time in milliseconds over {args.pairs} runs per implementation. "
-             "The ratio divides the Malachite median by the MPFR median. Every timed output matched byte for byte.", ""]
+             f"Each cell reports the median wall time in milliseconds over {args.rounds} runs per implementation. "
+             "Ratios divide each Rust median by the MPFR median. Every timed output matched byte for byte.", ""]
     for tier in ("medium", "large"):
         rows = [(problem, *values) for (problem, t), values in sorted(summaries.items()) if t == tier]
-        ratios = [rust/c for _, _, c, rust in rows]
-        c_total = sum(row[2] for row in rows)
-        rust_total = sum(row[3] for row in rows)
+        totals = [sum(row[i] for row in rows)/1000 for i in (2,3,4)]
+        ratios = [statistics.geometric_mean(row[i]/row[2] for row in rows) for i in (3,4)]
         lines += [f"## {tier.capitalize()}", "",
-                  f"Sum of problem medians in seconds — MPFR {c_total/1000:.3f}, Malachite {rust_total/1000:.3f}. "
-                  f"Geometric mean of the 24 ratios — {statistics.geometric_mean(ratios):.2f}×.", "",
-                  "| Problem | Size | MPFR ms | Malachite ms | Ratio |",
-                  "|---|---:|---:|---:|---:|"]
-        lines += [f"| {p.upper()} | {n:,} | {c:.3f} | {r:.3f} | {r/c:.2f}× |" for p,n,c,r in rows]
+                  f"Sum of problem medians in seconds — MPFR {totals[0]:.3f}, Malachite {totals[1]:.3f}, Dashu {totals[2]:.3f}. "
+                  f"Geometric mean time relative to MPFR — Malachite {ratios[0]:.2f}×, Dashu {ratios[1]:.2f}×.", "",
+                  "| Problem | Size | MPFR ms | Malachite ms | Dashu ms | Malachite/MPFR | Dashu/MPFR |",
+                  "|---|---:|---:|---:|---:|---:|---:|"]
+        lines += [f"| {p.upper()} | {n:,} | {c:.3f} | {m:.3f} | {d:.3f} | {m/c:.2f}× | {d/c:.2f}× |" for p,n,c,m,d in rows]
         lines.append("")
     (args.output / "results.md").write_text("\n".join(lines))
 

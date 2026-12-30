@@ -56,6 +56,6 @@ storage and cubic work in the dimension.
 
 ## Benchmarks
 
-The [CLI benchmark](benchmark/README.md) compares the MPFR and Rust/Malachite
-implementations on two input sizes for every problem. See the
-[optimized AC-power results](benchmark/native-ac/results.md) for per-problem timings.
+The [CLI benchmark](benchmark/README.md) compares MPFR, Rust/Malachite, and [Rust/Dashu](dashu/README.md)
+on two input sizes for every problem. See the
+[three-way results](benchmark/three-way/results.md) for per-problem timings.

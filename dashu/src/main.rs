@@ -1,0 +1,358 @@
+use dashu::base::{Abs, UnsignedAbs};
+use dashu::{Natural as N, Real as F};
+fn number(x: usize, p: usize) -> F {
+    F::from(x).with_precision(p).value()
+}
+fn from_nat(x: &N, p: usize) -> F {
+    F::from(x.clone()).with_precision(p).value()
+}
+fn dec(n: usize) -> N {
+    N::from(10u8).pow(n)
+}
+fn floor(x: &F) -> N {
+    x.trunc().to_int().value().unsigned_abs()
+}
+fn pad_digits(x: N, n: usize) -> String {
+    let s = x.to_string();
+    "0".repeat(n - s.len()) + &s
+}
+fn fraction(x: F, n: usize) -> String {
+    let (mantissa, e) = x.into_repr().into_parts();
+    let scale = dec(n);
+    let value = mantissa.unsigned_abs() * &scale;
+    let scaled = if e < 0 {
+        value >> e.unsigned_abs()
+    } else {
+        value << e as usize
+    };
+    pad_digits(scaled % scale, n)
+}
+fn significant(x: F, n: usize) -> String {
+    let (m, e) = x.into_repr().into_parts();
+    let mut top = m.unsigned_abs();
+    let mut bottom = N::ONE;
+    if e < 0 {
+        bottom <<= e.unsigned_abs();
+    } else {
+        top <<= e as usize;
+    }
+    let shift = n as isize + bottom.to_string().len() as isize - top.to_string().len() as isize;
+    if shift >= 0 {
+        top *= dec(shift as usize);
+    } else {
+        bottom *= dec(shift.unsigned_abs());
+    }
+    (top / bottom).to_string().chars().take(n).collect()
+}
+// Binary splitting for sum 1/((2k+1)^2 binomial(2k,k)).
+fn catalan(p: usize) -> F {
+    fn split(a: usize, b: usize) -> (N, N, N) {
+        if b - a == 1 {
+            let q = N::from(2 * (2 * a + 3).pow(2));
+            return (N::from(2 * a + 1) * N::from(a + 1), q.clone(), q);
+        }
+        let mid = (a + b) / 2;
+        let (l, d, t) = split(a, mid);
+        let (r, e, u) = split(mid, b);
+        let sum = t * &e + &l * u;
+        (l * r, d * e, sum)
+    }
+    let (_, d, t) = split(0, p / 2 + 4);
+    (F::pi(p) * (number(2, p) + number(3, p).sqrt()).ln()
+        + number(3, p) * from_nat(&t, p) / from_nat(&d, p))
+        >> 3isize
+}
+// Euler-Maclaurin expansion for psi(b)-psi(a). Coefficients are
+// B_(2k)/(2k)! from the differential equation for coth(x/2).
+fn harmonic_range(m: usize, p: usize) -> F {
+    let f = |x| number(x, p);
+    // Shift small arguments upward so the asymptotic terms reach the target.
+    let end = m * m + 1;
+    let start = (p / 4 + 8).max(m).min(end);
+    let prefix = (m..start).fold(f(0), |sum, k| sum + f(1) / f(k));
+    if start == end {
+        return prefix;
+    }
+    let a = f(start);
+    let b = f(end);
+    let mut sum = (&b / &a).ln() + (f(1) / &a - f(1) / &b) / f(2);
+    let aa = &a * &a;
+    let bb = &b * &b;
+    let mut ap = f(1) / &aa;
+    let mut bp = f(1) / &bb;
+    let mut coefficients = vec![f(0), f(1) / f(12)];
+    let threshold = f(1) >> p as isize;
+    for k in 1usize.. {
+        if k > 1 {
+            let mut c = f(0);
+            for i in 1..k {
+                c -= &coefficients[i] * &coefficients[k - i];
+            }
+            coefficients.push(c / f(2 * k + 1));
+        }
+        let term = &coefficients[k] * (&ap - &bp);
+        sum += &term;
+        if term.abs() < threshold {
+            return prefix + sum;
+        }
+        let factor = f(2 * k) * f(2 * k + 1);
+        ap = ap * &factor / &aa;
+        bp = bp * factor / &bb;
+    }
+    unreachable!()
+}
+fn power(mut x: F, mut k: usize, p: usize) -> F {
+    let mut y = number(1, p);
+    while k > 0 {
+        if k % 2 == 1 {
+            y *= &x;
+        }
+        k /= 2;
+        if k > 0 {
+            x = &x * &x;
+        }
+    }
+    y
+}
+// Euler's transform of the alternating eta series. Combining equal terms
+// gives weights equal to cumulative binomial coefficients divided by 2^p.
+fn zeta(s: usize, p: usize) -> F {
+    let mut weight = N::from(1u8) << p;
+    let mut choose = N::from(1u8);
+    let mut sum = number(0, p);
+    for k in 0..p {
+        weight -= &choose;
+        let term = from_nat(&weight, p) / power(number(k + 1, p), s, p);
+        if k % 2 == 0 {
+            sum += term;
+        } else {
+            sum -= term;
+        }
+        choose = choose * N::from(p - k) / N::from(k + 1);
+    }
+    (sum >> p as isize) / (number(1, p) - (number(1, p) >> (s - 1) as isize))
+}
+// Odd coefficients of sin(u). Differentiate sin(u) and cos(u) together.
+fn compose(mut u: Vec<F>, p: usize) -> Vec<F> {
+    let mut sin = Vec::<F>::new();
+    let mut cos = vec![number(1, p)];
+    for i in 0..u.len() {
+        u[i] *= number((2 * i + 1) as usize, p);
+        if i > 0 {
+            let mut a = number(0, p);
+            for j in 0..i {
+                a -= &u[j] * &sin[i - 1 - j];
+            }
+            cos.push(a / number((2 * i) as usize, p));
+        }
+        let mut a = number(0, p);
+        for j in 0..=i {
+            a += &u[j] * &cos[i - j];
+        }
+        sin.push(a / number((2 * i + 1) as usize, p));
+    }
+    sin
+}
+fn integral(p: usize) -> F {
+    let mut a = vec![number(1, p)];
+    for i in 1..p / 2 + 20 {
+        a.push(-a.last().unwrap() / number(2 * i, p) / number(2 * i + 1, p));
+    }
+    compose(compose(a, p), p)
+        .into_iter()
+        .enumerate()
+        .rev()
+        .fold(number(0, p), |s, (i, x)| {
+            s + x / number((2 * i + 2) as usize, p)
+        })
+}
+fn matrix(id: u8, n: usize, p: usize) -> F {
+    let mut fib = vec![N::from(0u8), N::from(1u8)];
+    for i in 2..2 * n {
+        fib.push(&fib[i - 1] + &fib[i - 2]);
+    }
+    if id == 23 {
+        let product = |range: std::ops::RangeInclusive<usize>| {
+            range.map(|i| &fib[i]).fold(N::from(1u8), |a, b| a * b)
+        };
+        let top = product(n - 1..=2 * n - 6);
+        let bottom = if n == 4 {
+            N::from(1u8)
+        } else {
+            product(1..=n - 4)
+        };
+        let value = top.pow(2) * product(2 * n - 5..=2 * n - 2) * &fib[2 * n - 4]
+            / (bottom.pow(2) * N::from(2u8));
+        return from_nat(&value, p);
+    }
+    let mut a: Vec<Vec<F>> = (0..n)
+        .map(|i| {
+            (0..=n)
+                .map(|j| {
+                    if j == n {
+                        number((i + 1 == n) as usize, p)
+                    } else {
+                        number(1, p) / from_nat(&fib[i + j + 1], p) + number((i == j) as usize, p)
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    for k in 0..n - 1 {
+        let (head, rows) = a.split_at_mut(k + 1);
+        let pivot = &head[k];
+        for row in rows {
+            let factor = &row[k] / &pivot[k];
+            for j in k + 1..=n {
+                row[j] -= &factor * &pivot[j];
+            }
+        }
+    }
+    (&a[n - 2][n] - &a[n - 2][n - 1] * (&a[n - 1][n] / &a[n - 1][n - 1])) / &a[n - 2][n - 2]
+}
+fn solve(id: u8, n: usize, p: usize, printed: bool) -> String {
+    let f = |x| number(x, p);
+    let pi = || F::pi(p);
+    let e = || F::e(p);
+    let x = match id {
+        1 => f(1).cos().tan().sin(),
+        2 => (e() / pi()).sqrt(),
+        3 => power(e() + f(1), 3, p).sin(),
+        4 => (pi() * f(2011).sqrt()).exp(),
+        5 => (f(1) >> 1isize).exp().exp().exp(),
+        6 => {
+            let mut x = (f(1) / pi()).atanh();
+            for _ in 0..3 {
+                x = (f(1) - x).atanh();
+            }
+            x
+        }
+        7 => power(pi(), 1000, p),
+        8 => {
+            // Reduce the exact integer modulo 2*pi before rounding the argument.
+            let wide = p + 120640 + 32;
+            let angle = from_nat(&N::from(6u8).pow(46656), wide);
+            let tau = F::pi(wide) << 1isize;
+            let turns = (&angle / &tau).trunc();
+            (angle - turns * tau).with_precision(p).value().sin()
+        }
+        9 => (f(10) * (pi() * f(2011).sqrt() / f(3)).tanh().atan()).sin(),
+        10 => return "0".repeat(n as usize),
+        11 => f(2).sqrt().tan() + f(1).sin().atanh(),
+        12 => (-f(2)).exp().asin() + f(2).exp().asinh(),
+        13 => {
+            let mut x = f(1) >> 1isize;
+            for _ in 0..n {
+                x = &x * (f(1) - &x) * f(3999) / f(1000);
+            }
+            x
+        }
+        14 => {
+            let k = if printed { n } else { 100 * n } + 2;
+            let a = N::from(3u8).pow(k);
+            let b = N::from(5u8).pow(k);
+            let c = N::from(6u8).pow(k);
+            let den = &a + &b + c;
+            let scale = dec(n);
+            let deficit = ((&scale * (a * N::from(3u8) + b)) + &den - N::from(1u8)) / den;
+            return pad_digits(scale - deficit, n);
+        }
+        15 => harmonic_range(10 * n, p),
+        16 => {
+            let mut j = f(1);
+            for k in (1..=n).rev() {
+                j = (j * power(f(k) / f(2 * k + 1), 3, p) + f(21 * k - 8)) >> 3isize;
+            }
+            let val = pi() * pi() / f(6) - j;
+            return significant(val, n as usize);
+        }
+        17 => {
+            let a = pi() * pi() / f(6);
+            let b = zeta(3, p);
+            f(4) * &a * &b - f(4) * a - f(2) * b + f(2) * zeta(5, p)
+        }
+        18 => catalan(p),
+        19 => {
+            let mut sum = f(0);
+            let mut k = 1usize;
+            while k.pow(3) < p {
+                sum += f(1) / power(f(7), k.pow(3) + 1, p);
+                k += 1;
+            }
+            sum
+        }
+        20 => {
+            let mut x = (pi() * f(2) / f(17)).sin();
+            for k in 1..=n {
+                x = f(1) / x;
+                let a = floor(&x);
+                if k == n {
+                    return a.to_string();
+                }
+                x -= from_nat(&a, p);
+            }
+            unreachable!()
+        }
+        21 => {
+            let mut x = f(1);
+            for _ in 0..p.ilog2() + 4 {
+                let y = x.cos().exp();
+                x -= (&x - &y) / (f(1) + y * x.sin());
+            }
+            x
+        }
+        22 => integral(p),
+        23 | 24 => {
+            let val = matrix(id, n as usize, p).abs();
+            return significant(val, 10);
+        }
+        _ => unreachable!(),
+    };
+    fraction(x, n)
+}
+pub fn run(args: Vec<String>) {
+    let id = args
+        .first()
+        .and_then(|s| s.trim_start_matches(['c', 'C']).parse::<u8>().ok())
+        .unwrap_or(0);
+    let n = args
+        .get(1)
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(0);
+    let printed = id == 14 && args.get(2).is_some_and(|s| s == "--printed");
+    if !(1..=24).contains(&id)
+        || !(1..=10_000_000).contains(&n)
+        || args.len() != 2 + usize::from(printed)
+        || (id == 23 && n < 4)
+        || (id == 24 && n < 2)
+    {
+        eprintln!("Usage: many-digits C01..C24 SIZE [--printed for C14]");
+        std::process::exit(2);
+    }
+    let mut p = 4 * n
+        + 64
+        + match id {
+            4 => 220,
+            7 => 1700,
+            9 => 320,
+            13 => 2 * n,
+            16 | 20 => 7 * n,
+            _ => 0,
+        };
+    let mut answer = solve(id, n, p, printed);
+    if !matches!(id, 10 | 14) {
+        loop {
+            p += p / 4 + 32;
+            let check = solve(id, n, p, printed);
+            if answer == check {
+                break;
+            }
+            answer = check;
+        }
+    }
+    println!("{answer}");
+}
+
+fn main() {
+    run(std::env::args().skip(1).collect());
+}
