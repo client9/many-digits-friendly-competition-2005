@@ -53,3 +53,9 @@ safeguards, not a proof of every digit at arbitrary sizes. The shared parser
 accepts up to 10,000,000. Start small, especially for C22 and C24. C22 takes
 quadratic work in the number of series coefficients, and C24 uses quadratic
 storage and cubic work in the dimension.
+
+## Benchmarks
+
+The [CLI benchmark](benchmark/README.md) compares the MPFR and Rust/Malachite
+implementations on two input sizes for every problem. See the
+[optimized AC-power results](benchmark/native-ac/results.md) for per-problem timings.

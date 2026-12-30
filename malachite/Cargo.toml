@@ -1,0 +1,9 @@
+[package]
+name = "many-digits"
+version = "0.1.0"
+default-run = "many-digits"
+rust-version = "1.100"
+edition = "2024"
+
+[dependencies]
+malachite = "=0.15.0"
