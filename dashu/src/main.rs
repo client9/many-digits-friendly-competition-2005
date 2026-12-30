@@ -339,6 +339,10 @@ pub fn run(args: Vec<String>) {
             16 | 20 => 7 * n,
             _ => 0,
         };
+    if id == 24 {
+        // Ten digits of a well-conditioned system need no more as the dimension grows.
+        p = 100;
+    }
     let mut answer = solve(id, n, p, printed);
     if !matches!(id, 10 | 14) {
         loop {
