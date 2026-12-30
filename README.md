@@ -54,8 +54,15 @@ accepts up to 10,000,000. Start small, especially for C22 and C24. C22 takes
 quadratic work in the number of series coefficients, and C24 uses quadratic
 storage and cubic work in the dimension.
 
+## Other implementations
+
+- [malachite](malachite/README.md) — Rust with Malachite
+- [dashu](dashu/README.md) — Rust with Dashu
+- [native](native/README.md) — one C/C++ source built against Arb (FLINT), CLN, and libbf
+
 ## Benchmarks
 
-The [CLI benchmark](benchmark/README.md) compares MPFR, Rust/Malachite, and [Rust/Dashu](dashu/README.md)
+The [CLI benchmark](benchmark/README.md) compares all six implementations
 on two input sizes for every problem. See the
-[three-way results](benchmark/three-way/results.md) for per-problem timings.
+[six-way results](benchmark/six-way/results.md) for per-problem timings, and the
+[extra-large results](benchmark/xlarge/results.md) for MPFR and Arb on bigger inputs.
