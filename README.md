@@ -59,10 +59,13 @@ storage and cubic work in the dimension.
 - [malachite](malachite/README.md) — Rust with Malachite
 - [dashu](dashu/README.md) — Rust with Dashu
 - [native](native/README.md) — one C/C++ source built against Arb (FLINT), CLN, and libbf
+- [python](python/README.md) — Python with mpmath, with or without gmpy2
 
 ## Benchmarks
 
-The [CLI benchmark](benchmark/README.md) compares all six implementations
+The [CLI benchmark](benchmark/README.md) compares all the implementations
 on two input sizes for every problem. See the
 [six-way results](benchmark/six-way/results.md) for per-problem timings, and the
 [extra-large results](benchmark/xlarge/results.md) for MPFR and Arb on bigger inputs.
+mpmath was measured separately against MPFR on the [same cases](benchmark/mpmath/results.md)
+and on [bigger inputs](benchmark/mpmath-xlarge/results.md).

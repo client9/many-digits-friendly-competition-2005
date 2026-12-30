@@ -1,0 +1,208 @@
+"""Print one Many Digits answer using mpmath: solver.py C01..C24 SIZE [--printed for C14]."""
+import sys
+
+from mpmath import mp, mpf
+from mpmath.libmp import MPZ
+
+USAGE = """Usage: solver.py C01..C24 SIZE [--printed for C14]
+SIZE is 1..10000000, at least 4 for C23 and 2 for C24."""
+
+
+def fraction_digits(x, n):
+    """First n decimals of |x|, truncated."""
+    man, exp = abs(x).man_exp
+    scale = MPZ(10)**n
+    scaled = man * scale
+    scaled = scaled << exp if exp >= 0 else scaled >> -exp
+    return str(scaled % scale).zfill(n)
+
+
+def leading_digits(x, n):
+    """First n significant digits of |x|, truncated."""
+    man, exp = abs(x).man_exp
+    shift = n + 2 - int(mp.mag(x) * 0.3010299956639812)
+    top, bottom = MPZ(man), MPZ(1)
+    if shift >= 0:
+        top *= MPZ(10)**shift
+    else:
+        bottom *= MPZ(10)**-shift
+    if exp >= 0:
+        top <<= exp
+    else:
+        bottom <<= -exp
+    return str(top // bottom)[:n]
+
+
+def recurrence(n, printed):
+    """Exact digits of 6-d, where d=(5^k+3*3^k)/(6^k+5^k+3^k) is in (0,1)."""
+    k = (n if printed else 100 * n) + 2
+    a, b, c = MPZ(3)**k, MPZ(5)**k, MPZ(6)**k
+    scale = MPZ(10)**n
+    return str(scale - 1 - scale * (b + 3 * a) // (a + b + c)).zfill(n)
+
+
+def compose(u):
+    """Odd Taylor coefficients of sin(u), from y'=u'cos(u) and z'=-u'sin(u)."""
+    du, y, z = [], [], [mpf(1)]
+    for i, coefficient in enumerate(u):
+        du.append(coefficient * (2 * i + 1))
+        if i:
+            z.append(-mp.fdot(du[:i], y[::-1]) / (2 * i))
+        y.append(mp.fdot(du, z[::-1]) / (2 * i + 1))
+    return y
+
+
+def integral():
+    """Integrate sin(sin(sin(x))) over [0,1] term by term. The tail is below 2^(28-2*count)."""
+    a = [mpf(1)]
+    for i in range(1, mp.prec // 2 + 20):
+        a.append(-a[-1] / (2 * i * (2 * i + 1)))
+    a = compose(compose(a))
+    return mp.fsum(x / (2 * i + 2) for i, x in enumerate(a))
+
+
+def fibonacci(count):
+    fib = [MPZ(0), MPZ(1)]
+    while len(fib) < count:
+        fib.append(fib[-1] + fib[-2])
+    return fib
+
+
+def fibonomial(n):
+    """The C23 entry is an exact integer."""
+    fib = fibonacci(2 * n)
+    top = bottom = MPZ(1)
+    for x in fib[n - 1:2 * n - 5]:
+        top *= x
+    for x in fib[1:n - 3]:
+        bottom *= x
+    value = (top // bottom)**2 * fib[2 * n - 4]
+    for x in fib[2 * n - 5:2 * n - 1]:
+        value *= x
+    return str(value * 5)[:10].ljust(10, "0")  # value/2 and 5*value share digits
+
+
+def matrix_entry(n):
+    """Solve (I+X)v=e_n by elimination and return v_(n-1)."""
+    fib = fibonacci(2 * n)
+    rows = [[1 / mpf(fib[i + j + 1]) + (i == j) for j in range(n)] + [mpf(i == n - 1)]
+            for i in range(n)]
+    for k in range(n - 1):
+        pivot = rows[k]
+        for row in rows[k + 1:]:
+            factor = row[k] / pivot[k]
+            for j in range(k + 1, n + 1):
+                row[j] -= factor * pivot[j]
+    last = rows[-1][n] / rows[-1][n - 1]
+    row = rows[-2]
+    return (row[n] - row[n - 1] * last) / row[n - 2]
+
+
+def solve(problem, n):
+    one = mpf(1)
+    match problem:
+        case 1:
+            x = mp.sin(mp.tan(mp.cos(one)))
+        case 2:
+            x = mp.sqrt(mp.e / mp.pi)
+        case 3:
+            x = mp.sin((mp.e + 1)**3)
+        case 4:
+            x = mp.exp(mp.pi * mp.sqrt(2011))
+        case 5:
+            x = mp.exp(mp.exp(mp.exp(one / 2)))
+        case 6:
+            x = mp.atanh(1 / mp.pi)
+            for _ in range(3):
+                x = mp.atanh(1 - x)
+        case 7:
+            x = (+mp.pi)**1000
+        case 8:
+            with mp.extraprec(120680):
+                angle = mpf(6)**46656  # exact, and mpmath reduces it exactly
+            x = mp.sin(angle)
+        case 9:
+            x = mp.sin(10 * mp.atan(mp.tanh(mp.pi * mp.sqrt(2011) / 3)))
+        case 11:
+            x = mp.tan(mp.sqrt(2)) + mp.atanh(mp.sin(one))
+        case 12:
+            x = mp.asin(mp.exp(-2)) + mp.asinh(mp.exp(2))
+        case 13:
+            x = one / 2
+            for _ in range(n):
+                x = x * (1 - x) * 3999 / 1000
+        case 15:
+            m = 10 * n
+            x = mp.digamma(m * m + 1) - mp.digamma(m)
+        case 16:
+            x = one
+            for k in range(n, 0, -1):
+                x = (x * k**3 / (2 * k + 1)**3 + (21 * k - 8)) / 8
+            return leading_digits(mp.pi**2 / 6 - x, n)
+        case 17:
+            a, b = mp.pi**2 / 6, mp.zeta(3)
+            x = 4 * a * b - 4 * a - 2 * b + 2 * mp.zeta(5)
+        case 18:
+            x = +mp.catalan
+        case 19:
+            x, k = mpf(0), 1
+            while k**3 < mp.prec:
+                x += mpf(7)**-(k**3 + 1)
+                k += 1
+        case 20:
+            x = mp.sin(2 * mp.pi / 17)
+            for _ in range(n):
+                x = 1 / x
+                quotient = int(x)
+                x -= quotient
+            return str(quotient)
+        case 21:
+            x, bits = one, 1
+            while bits < 8 * mp.prec:
+                c, s = mp.cos_sin(x)
+                y = mp.exp(c)
+                x -= (x - y) / (1 + y * s)
+                bits *= 2
+        case 22:
+            x = integral()
+        case 24:
+            return leading_digits(matrix_entry(n), 10)
+    return fraction_digits(x, n)
+
+
+def answer(problem, n, printed):
+    if problem == 10:
+        return "0" * n
+    if problem == 14:
+        return recurrence(n, printed)
+    if problem == 23:
+        return fibonomial(n)
+    extra = {4: 220, 7: 1700, 9: 320, 13: 2 * n, 16: 7 * n, 20: 7 * n}
+    # The C24 matrix is well conditioned, so its ten digits need few bits at any size.
+    mp.prec = 100 if problem == 24 else 4 * n + 80 + extra.get(problem, 0)
+    previous = None
+    while (result := solve(problem, n)) != previous:
+        previous = result
+        mp.prec += mp.prec // 4 + 32
+    return result
+
+
+def whole_number(s):
+    return int(s) if s.isascii() and s.isdigit() and len(s) < 10 else 0
+
+
+def main():
+    sys.set_int_max_str_digits(0)
+    args = sys.argv[1:]
+    problem = whole_number(args[0][args[0][:1] in ("C", "c"):]) if len(args) > 1 else 0
+    n = whole_number(args[1]) if len(args) > 1 else 0
+    printed = problem == 14 and args[2:] == ["--printed"]
+    minimum = {23: 4, 24: 2}.get(problem, 1)
+    if not 1 <= problem <= 24 or not minimum <= n <= 10_000_000 or len(args) != 2 + printed:
+        print(USAGE, file=sys.stderr)
+        sys.exit(2)
+    print(answer(problem, n, printed))
+
+
+if __name__ == "__main__":
+    main()

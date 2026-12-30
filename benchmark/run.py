@@ -2,6 +2,7 @@
 import argparse
 import csv
 import hashlib
+import os
 from pathlib import Path
 import platform
 import random
@@ -13,8 +14,12 @@ ROOT = Path(__file__).resolve().parents[1]
 BIN = {"mpfr": ROOT / "mpfr", "malachite": ROOT / "malachite/target/release",
        "dashu": ROOT / "dashu/target/release",
        "arb": ROOT / "native/arb/solver", "cln": ROOT / "native/cln/solver",
-       "libbf": ROOT / "native/libbf/solver"}
-NAMES = {"mpfr": "MPFR", "malachite": "Malachite", "dashu": "Dashu", "arb": "Arb", "cln": "CLN", "libbf": "libbf"}
+       "libbf": ROOT / "native/libbf/solver",
+       "mpmath-gmpy2": ROOT / "python/.venv/bin/python", "mpmath-python": ROOT / "python/.venv/bin/python"}
+NAMES = {"mpfr": "MPFR", "malachite": "Malachite", "dashu": "Dashu", "arb": "Arb", "cln": "CLN", "libbf": "libbf",
+         "mpmath-gmpy2": "mpmath (gmpy2)", "mpmath-python": "mpmath (pure Python)"}
+# This variable makes mpmath ignore gmpy2 and use Python integers.
+ENV = {"mpmath-python": {**os.environ, "MPMATH_NOGMPY": "1"}}
 # Each problem has its own size unit and cost curve.
 LARGE = [10000, 30000, 10000, 10000, 10000, 10000, 30000, 10000, 10000,
          1000000, 10000, 10000, 2000, 1000, 1000, 2000, 500, 10000, 5000,
@@ -37,16 +42,19 @@ def invoke(impl, problem, size, timeout):
         cmd = [BIN[impl] / "many-digits-dashu", problem, str(size)]
     elif impl in ("arb", "cln", "libbf"):
         cmd = [BIN[impl], problem, str(size)]
+    elif impl.startswith("mpmath"):
+        cmd = [BIN[impl], ROOT / "python/solver.py", problem, str(size)]
     start = time.perf_counter_ns()
     result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                            check=True, timeout=timeout)
+                            check=True, timeout=timeout, env=ENV.get(impl))
     elapsed = time.perf_counter_ns() - start
     return elapsed, result.stdout
 
 
 def metadata():
     info = [platform.platform(), platform.machine(), platform.python_version()]
-    for cmd in (["cc", "--version"], ["rustc", "--version"], ["brew", "list", "--versions", "gmp", "mpfi", "mpfr", "flint", "cln"]):
+    for cmd in ([BIN["mpmath-gmpy2"], "-c", "import gmpy2, mpmath; print('mpmath', mpmath.__version__ + ', gmpy2', gmpy2.version())"],
+                ["cc", "--version"], ["rustc", "--version"], ["brew", "list", "--versions", "gmp", "mpfi", "mpfr", "flint", "cln"]):
         try:
             output = subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL)
             info.append(", ".join(output.splitlines()) if cmd[0] == "brew" else output.splitlines()[0])
@@ -69,13 +77,15 @@ def balanced_orders(items):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="new results directory")
-    parser.add_argument("--rounds", type=int, default=6, help="measured rounds per case")
+    parser.add_argument("--rounds", type=int, help="measured rounds per case (default: the fewest balanced rounds of at least six)")
     parser.add_argument("--timeout", type=float, default=120, help="seconds per invocation")
     parser.add_argument("--impls", nargs="+", choices=BIN, default=list(BIN), help="implementations; mpfr is always the baseline")
     parser.add_argument("--tiers", nargs="+", choices=("medium", "large", "xlarge"), default=["medium", "large"])
     args = parser.parse_args()
     impls = [impl for impl in BIN if impl == "mpfr" or impl in args.impls]
     orders = balanced_orders(impls)
+    if args.rounds is None:
+        args.rounds = len(orders) * -(-6 // len(orders))
     if args.rounds < 1 or args.rounds % len(orders) or args.timeout <= 0:
         parser.error(f"use a positive timeout and a positive multiple of {len(orders)} rounds")
     host = metadata()
@@ -94,6 +104,15 @@ def main():
     with (args.output / "samples.csv").open("w", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(["problem", "tier", "size", "round", "position", "implementation", "elapsed_ns", "stdout_sha256"])
+        # C10 at size 10 prints ten zeros, so its time is process launch and library loading.
+        startup = {impl: [] for impl in impls}
+        for pair in range(-1, 3 * len(orders)):
+            order = orders[pair % len(orders)]
+            for pos, impl in enumerate(order, 1):
+                elapsed, answer = invoke(impl, "c10", 10, args.timeout)
+                if pair >= 0:
+                    writer.writerow(["c10", "startup", 10, pair+1, pos, impl, elapsed, hashlib.sha256(answer).hexdigest()])
+                    startup[impl].append(elapsed / 1e6)
         for problem, tier, size in cases:
             baseline = invoke("mpfr", problem, size, args.timeout)[1]
             digits = baseline[:-1]
@@ -119,15 +138,16 @@ def main():
             print(f"{len(summaries)}/{len(cases)} {problem} {tier}", flush=True)
     lines = ["# CLI benchmark results", "", " · ".join(host), "",
              f"Each cell reports the median wall time in milliseconds over {args.rounds} runs per implementation, "
-             "with the ratio to the MPFR median in parentheses. Every timed output matched byte for byte.", ""]
+             "with the ratio to the MPFR median in parentheses. Startup is the median time to print ten zeros, "
+             "and every cell includes it. Every timed output matched byte for byte.", ""]
     for tier in args.tiers:
         rows = [(problem, *values) for (problem, t), values in sorted(summaries.items()) if t == tier]
         lines += [f"## {tier.capitalize()}", "",
-                  "| Implementation | Sum of medians, s | Geometric mean vs MPFR | Without C10 |", "|---|---:|---:|---:|"]
+                  "| Implementation | Startup, ms | Sum of medians, s | Geometric mean vs MPFR | Without C10 |", "|---|---:|---:|---:|---:|"]
         for i, impl in enumerate(impls):
             ratios = {p: v[i] / v[0] for p, _, v in rows}
             kept = [r for p, r in ratios.items() if p not in SHORTCUTS]
-            lines.append(f"| {NAMES[impl]} | {sum(v[i] for _, _, v in rows)/1000:.3f} | "
+            lines.append(f"| {NAMES[impl]} | {statistics.median(startup[impl]):.1f} | {sum(v[i] for _, _, v in rows)/1000:.3f} | "
                          f"{statistics.geometric_mean(ratios.values()):.2f}× | {statistics.geometric_mean(kept):.2f}× |")
         lines += ["", "| Problem | Size | " + " | ".join(NAMES[impl] for impl in impls) + " |",
                   "|---|---:|" + "---:|" * len(impls)]
