@@ -1,0 +1,2184 @@
+Solution to Problem C01
+/* solution to problem C01 from the "many digits friendly competition":
+   compute the first 10^N decimal digits after the decimal point of
+   sin(tan(cos(1))). */
+#include "many.h"
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), M;
+  mp_prec_t p;
+  mpfr_t i, j;
+  char *lo;
+  mp_exp_t exp_lo;
+  int st, st0;
+    fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+    st = cputime ();
+    mpfr_init (i);
+    mpfr_init (j);
+    M = N;
+    do
+      {
+          M += 10;
+          mpfr_set_prec (j, 32);
+          mpfr_set_d (j, LOG2_10, GMP_RNDU);
+          mpfr_mul_ui (j, j, M, GMP_RNDU);
+          mpfr_add_ui (j, j, 2, GMP_RNDU);
+          p = mpfr_get_ui (j, GMP_RNDU);
+          fprintf (stderr, "Setting precision to %lu\n", p);
+          mpfr_set_prec (i, p);
+          mpfr_set_prec (j, 2);
+          mpfr_set_ui (j, 1, GMP_RNDN);
+          mpfr_cos (i, j, GMP_RNDN);
+          mpfr_tan (i, i, GMP_RNDN);
+          mpfr_sin (i, i, GMP_RNDN);
+          st0 = cputime ();
+          lo = mpfr_get_str (NULL, &exp_lo, 10, M, i, GMP_RNDN);
+          st0 = cputime () - st0;
+      }
+    while (can_round (lo, N, M) == 0);
+    lo[N] = ’\0’;
+    printf ("%s\n", lo);
+    mpfr_clear (i);
+    mpfr_clear (j);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+
+
+Solution to Problem C02
+/* solution to problem C02 from the "many digits friendly competition":
+    compute the first 10^N decimal digits after the decimal point of
+    sqrt(e/pi). */
+#include "many.h"
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), M;
+  mp_prec_t p;
+  mpfr_t i, j;
+  char *lo;
+  mp_exp_t exp_lo;
+  int st, st0;
+    fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+    st = cputime ();
+    mpfr_init (i);
+    mpfr_init (j);
+    M = N;
+    do
+      {
+          M += 10;
+          mpfr_set_prec (i, 32);
+          mpfr_set_d (i, LOG2_10, GMP_RNDU);
+          mpfr_mul_ui (i, i, M, GMP_RNDU);
+          mpfr_add_ui (i, i, 3, GMP_RNDU);
+          p = mpfr_get_ui (i, GMP_RNDU);
+          fprintf (stderr, "Setting precision to %lu\n", p);
+          mpfr_set_prec (j, 2);
+          mpfr_set_prec (i, p);
+          mpfr_set_ui (j, 1, GMP_RNDN);
+          mpfr_exp (i, j, GMP_RNDN); /* i = exp(1) */
+          mpfr_set_prec (j, p);
+          mpfr_const_pi (j, GMP_RNDN);
+          mpfr_div (i, i, j, GMP_RNDN);
+          mpfr_sqrt (i, i, GMP_RNDN);
+          st0 = cputime ();
+          lo = mpfr_get_str (NULL, &exp_lo, 10, M, i, GMP_RNDN);
+          st0 = cputime () - st0;
+      }
+    while (can_round (lo, N, M) == 0);
+    lo[N] = ’\0’;
+    printf ("%s\n", lo);
+    mpfr_clear (i);
+    mpfr_clear (j);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+
+
+Solution to Problem C03
+/* solution to problem C03 from the "many digits friendly competition":
+   compute the first 10^N decimal digits after the decimal point of
+     sin((e+1)^3).
+     We compute with precision p and rounding to nearest:
+     x = o(e)
+     y = o(x+1)
+     z = o(y^2)
+     t = o(z*y)
+     u = o(sin(t))
+     We have with theta a generic value such that |theta| <= 2^(-p):
+     x = e*(1+theta)
+     y = (x+1)*(1+theta) = (e*(1+theta)+1)*(1+theta) = (e+1)*(1+theta)^2
+     z = y^2*(1+theta) = (e+1)^2*(1+theta)^5
+     t = z*y*(1+theta) = (e+1)^3*(1+theta)^8
+     p=3;
+     x = [approx(exp(1),p,3), approx(exp(1),p,2)]
+     y = [approx(x[1]+1,p,3), approx(x[2]+1,p,2)]
+     z = [approx(y[1]^2,p,3), approx(y[2]^2,p,2)]
+     t = [approx(z[1]*y[1],p,3), approx(z[2]*y[2],p,2)]
+     For p >= 3, we have 40 <= t <= 64, and (1+theta)^8 can be written
+     1+13*theta when |theta| <= 2^(-p), so the absolute error on t is
+     bounded by 13*2^(6-p).
+     Thus t = (e+1)^3 + r with |r| <= 13*2^(6-p).
+     sin(t) = sin((e+1)^3) + r * cos(a) thus the final error, taking into
+     account the rounding error on u, is bounded by 1/2*ulp*(u) + 13*2^(6-p)
+     <= 2^(-p-1) + 13*2^(6-p) <= 2^(10-p).
+     Thus for 2^(10-p) <= 1/2*10^(-M), i.e. p >= 11 + M*log(10)/log(2),
+     the error on u is bounded by 1/2ulp of the output value.
+*/
+#include "many.h"
+int
+main (int argc, char *argv[])
+{
+  unsigned long M, N = atoi (argv[1]);
+  mp_prec_t p;
+  mpfr_t i, j;
+  char *lo;
+  mp_exp_t exp_lo;
+  int st, st0;
+ fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+ st = cputime ();
+ mpfr_init (i);
+ mpfr_init (j);
+ M = N;
+ do
+   {
+       M += 10;
+       mpfr_set_prec (i, 32);
+       mpfr_set_d (i, LOG2_10, GMP_RNDU);
+       mpfr_mul_ui (i, i, M, GMP_RNDU);
+       mpfr_add_ui (i, i, 11, GMP_RNDU);
+       p = mpfr_get_ui (i, GMP_RNDU);
+         fprintf (stderr, "Setting precision to %lu\n", p);
+         mpfr_set_prec (i, p);
+         mpfr_set_prec (j, 2);
+         mpfr_set_ui (j, 1, GMP_RNDN);
+         mpfr_exp (i, j, GMP_RNDN); /* i = e */
+         mpfr_add_ui (i, i, 1, GMP_RNDN); /* e+1 */
+         mpfr_set_prec (j, p);
+         mpfr_mul (j, i, i, GMP_RNDN); /* (e+1)^2 */
+         mpfr_mul (j, j, i, GMP_RNDN); /* (e+1)^3 */
+         st0 = cputime ();
+         mpfr_sin (i, j, GMP_RNDN);
+         st0 = cputime () - st0;
+         fprintf (stderr, "mpfr_sin took %dms\n", st0);
+         st0 = cputime ();
+         lo = mpfr_get_str (NULL, &exp_lo, 10, M, i, GMP_RNDN);
+         st0 = cputime () - st0;
+      }
+    while (can_round (lo, N, M) == 0);
+    lo[N] = ’\0’;
+    printf ("%s\n", lo);
+    mpfr_clear (i);
+    mpfr_clear (j);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+
+
+Solution to Problem C04
+#define USE_MPFI
+#include "many.h"
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]);
+  mp_prec_t p;
+  mpfi_t i, j;
+  char *lo, *hi;
+  mp_exp_t exp_lo, exp_hi;
+  int st;
+  mpz_t intpart;
+    fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+    st = cputime ();
+    /* initial estimate of the working precision */
+    p = (mp_prec_t) (3.321928095 * (double) N + 10.0 + 61.0);
+    /* note: 60.0 is not enough for N=100000 */
+    fprintf (stderr, "Setting initial precision to %lu\n", p);
+    mpfi_init (i);
+    mpfi_init (j);
+    mpz_init (intpart);
+    do
+     {
+          mpfi_set_prec (i, p);
+          mpfi_set_prec (j, 12); /* enough to store 2011 exactly */
+          mpfi_set_ui (j, 2011);
+          mpfi_sqrt (i, j);
+          mpfi_set_prec (j, p);
+          mpfi_const_pi (j);
+          mpfi_mul (i, i, j);
+          mpfi_exp (i, i);
+          mpz_set_str (intpart,
+               "15287325030838530726060718956632626460288135250495712354991535",
+               10);
+          mpfi_sub_z (i, i, intpart);
+          lo = mpfr_get_str (NULL, &exp_lo, 10, N, LEFT(i), GMP_RNDZ);
+          hi = mpfr_get_str (NULL, &exp_hi, 10, N, RIGHT(i), GMP_RNDZ);
+          if (exp_lo == exp_hi && strcmp (lo, hi) == 0)
+            break;
+          else
+            {
+              p += p / 100;
+              fprintf (stderr, "Increasing precision to %lu\n", p);
+            }
+      }
+    while (1);
+    printf ("0%s\n", lo);
+    mpfi_clear (i);
+    mpfi_clear (j);
+    mpz_clear (intpart);
+    fprintf (stderr, "Cputime: %dms\n", cputime () - st);
+    return 0;
+}
+
+
+Solution to Problem C05
+#include "many.h"
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), M;
+  mp_prec_t p;
+  mpfr_t i, j;
+  char *lo;
+  mp_exp_t exp_lo;
+  int st, st0;
+    fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+    st = cputime ();
+    mpfr_init (i);
+    mpfr_init (j);
+    M = N;
+    do
+      {
+       M += 10;
+       mpfr_set_prec (i, 32);
+       mpfr_set_d (i, LOG2_10, GMP_RNDU);
+       mpfr_mul_ui (i, i, M, GMP_RNDU);
+       mpfr_add_ui (i, i, 25, GMP_RNDU);
+       p = mpfr_get_ui (i, GMP_RNDU);
+       fprintf (stderr, "Setting precision to %lu\n", p);
+       mpfr_set_prec (i, p);
+       mpfr_set_prec (j, 2);
+       mpfr_set_d (j, 0.5, GMP_RNDN);
+       mpfr_exp (i, j, GMP_RNDN);
+       mpfr_exp (i, i, GMP_RNDN);
+       mpfr_exp (i, i, GMP_RNDN);
+       st0 = cputime ();
+       lo = mpfr_get_str (NULL, &exp_lo, 10, M + 3, i, GMP_RNDN);
+       st0 = cputime () - st0;
+      }
+    while (can_round (lo + 3, N, M) == 0);
+    lo += 3; /* skip 181 */
+    lo[N] = ’\0’;
+    printf ("%s\n", lo);
+    mpfr_clear (i);
+    mpfr_clear (j);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+
+
+Solution to Problem C06
+/* solution to problem C06 from the "many digits friendly competition":
+   compute the first 10^N decimal digits after the decimal point of
+   arctanh(1-arctanh(1-arctanh(1-arctanh(1/Pi)))) ~ 1.123.
+    We compute with precision p and rounding to nearest:
+    q = o(Pi)
+    r = o(1/q)
+    s = o(arctahnh(r))
+    t = o(1-s)
+    u = o(arctahnh(t))
+    v = o(1-u)
+    w = o(arctahnh(v))
+    x = o(1-w)
+    y = o(arctahnh(x)).
+    We can check that for p >= 5, we have 2 <= q < 4, 1/4 <= r, s < 1/2,
+    1/2 <= t, u, x < 1 [t <= 11/16, x <= 27/32], 1/8 <= v, w < 1/4, 1 <= y < 2.
+    p = 6;
+    q = [approx(Pi,p,3),approx(Pi,p,2)]
+    r = [approx(1/q[2],p,3),approx(1/q[1],p,2)]
+    s = [approx(atanh(r[1]),p,3),approx(atanh(r[2]),p,2)]
+    t = [approx(1-s[2],p,3),approx(1-s[1],p,2)]
+    u = [approx(atanh(t[1]),p,3),approx(atanh(t[2]),p,2)]
+    v = [approx(1-u[2],p,3),approx(1-u[1],p,2)]
+     w = [approx(atanh(v[1]),p,3),approx(atanh(v[2]),p,2)]
+     x = [approx(1-w[2],p,3),approx(1-w[1],p,2)]
+     y = [approx(atanh(x[1]),p,3),approx(atanh(x[2]),p,2)]
+     We have q = Pi * (1+theta) with |theta| <= 2^(-p),
+     thus r = 1/Pi * (1+theta)^2, which can be written 1/Pi * (1+3*theta),
+     thus the absolute error on r is at most 2^(-p).
+     The error on s is at most 1/2*ulp(s) + err(r) / (1-alpha^2)
+     <= 2^(-p-2) + 2^(-p) / (1-(1/2)^2) <= 2 * 2^(-p).
+     The error on t is at most 1/2*ulp(t) + err(s) <= 2^(-p-1) + 2 * 2^(-p)
+     <= 3 * 2^(-p).
+     The error on u is at most 1/2*ulp(u) + err(t) / (1-alpha^2)
+     <= 2^(-p-1) + 3 * 2^(-p) / (1-(11/16)^2) <= 7 * 2^(-p).
+     The error on v is at most 1/2*ulp(v) + err(u) <= 2^(-p-3) + 7 * 2^(-p)
+     <= 8 * 2^(-p).
+     The error on w is at most 1/2*ulp(w) + err(v) / (1-alpha^2)
+     <= 2^(-p-3) + 8 * 2^(-p) / (1 - (1/4)^2) <= 9 * 2^(-p).
+     The error on x is at most 1/2*ulp(x) + err(w) <= 10 * 2^(-p).
+     Finally, the error on y is at most 1/2*ulp(y) + err(x) / (1-alpha^2)
+     <= 2^(-p) + 10 * 2^(-p) / (1 - (27/32)^2) <= 36 * 2^(-p) <= 2^(6-p).
+*/
+#include "many.h"
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), M;
+  mp_prec_t p;
+  mpfr_t i;
+  char *lo;
+  mp_exp_t exp_lo;
+  int st, st0;
+ fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+ st = cputime ();
+ mpfr_init (i);
+ M = N + 1;
+ do
+   {
+       M += 10;
+       mpfr_set_prec (i, 32);
+       mpfr_set_d (i, LOG2_10, GMP_RNDU);
+       mpfr_mul_ui (i, i, M, GMP_RNDU);
+       mpfr_add_ui (i, i, 6, GMP_RNDU);
+       p = mpfr_get_ui (i, GMP_RNDU);
+       fprintf (stderr, "Setting precision to %lu\n", p);
+       mpfr_set_prec (i, p);
+       mpfr_const_pi (i, GMP_RNDN);
+       mpfr_ui_div (i, 1, i, GMP_RNDN);
+       mpfr_atanh (i, i, GMP_RNDN);
+       mpfr_ui_sub (i, 1, i, GMP_RNDN);
+       mpfr_atanh (i, i, GMP_RNDN);
+       mpfr_ui_sub (i, 1, i, GMP_RNDN);
+       mpfr_atanh (i, i, GMP_RNDN);
+       mpfr_ui_sub (i, 1, i, GMP_RNDN);
+       mpfr_atanh (i, i, GMP_RNDN);
+       st0 = cputime ();
+       lo = mpfr_get_str (NULL, &exp_lo, 10, M, i, GMP_RNDN);
+       st0 = cputime () - st0;
+      }
+    while (can_round (lo, N + 1, M) == 0);
+    lo ++;
+    lo[N] = ’\0’;
+    printf ("%s\n", lo);
+    mpfr_clear (i);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+
+
+Solution to Problem C07
+#include "many.h"
+/* Factor > 1 between real value and computed value: < (1 + 2(^-p))^r */
+static void
+compval (mpfr_t x, mp_prec_t p)
+{
+  mpfr_t y;
+    mpfr_set_prec (x, p);
+    mpfr_init2 (y, p);
+    mpfr_const_pi (x, GMP_RNDN); /* r = 1 */
+    mpfr_sqr (y, x, GMP_RNDN); /* r = 3 */
+    mpfr_sqr (y, y, GMP_RNDN); /* r = 7 */
+    mpfr_mul (x, x, y, GMP_RNDN); /* r = 9 */
+    mpfr_sqr (y, x, GMP_RNDN); /* r = 19 */
+    mpfr_sqr (y, y, GMP_RNDN); /* r = 39 */
+    mpfr_mul (x, x, y, GMP_RNDN); /* r = 49 */
+    mpfr_sqr (y, x, GMP_RNDN); /* r = 99 */
+    mpfr_sqr (y, y, GMP_RNDN); /* r = 199 */
+    mpfr_mul (x, x, y, GMP_RNDN); /* r = 249 */
+    mpfr_sqr (x, x, GMP_RNDN); /* r = 499 */
+    mpfr_sqr (x, x, GMP_RNDN); /* r = 999 */
+    mpfr_sqr (x, x, GMP_RNDN); /* r = 1999 -> 11 guard bits */
+    mpfr_clear (y);
+}
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), M;
+  mp_prec_t p;
+  mpfr_t i, j;
+  char *lo;
+    mp_exp_t exp_lo;
+    int st, st0;
+    fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+    st = cputime ();
+    mpfr_init (i);
+    mpfr_init (j);
+    M = N;
+    do
+      {
+          M += 10;
+          mpfr_set_prec (i, 32);
+          mpfr_set_d (i, LOG2_10, GMP_RNDU);
+          mpfr_mul_ui (i, i, M, GMP_RNDU);
+          mpfr_add_ui (i, i, 1652 + 11, GMP_RNDU);
+          p = mpfr_get_ui (i, GMP_RNDU);
+          fprintf (stderr, "Setting precision to %lu\n", p);
+          compval (i, p);
+          st0 = cputime ();
+          lo = mpfr_get_str (NULL, &exp_lo, 10, M + 498, i, GMP_RNDN);
+          st0 = cputime () - st0;
+      }
+    while (can_round (lo + 498, N, M) == 0);
+    lo += 498;
+    lo[N] = ’\0’;
+    printf ("%s\n", lo);
+    mpfr_clear (i);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+
+
+Solution to Problem C08
+#include "many.h"
+/*    C08     -   Sin(6^6^6)
+     c08a     -   Jim White -   base version adapted direct from p08a
+                                magnitude is too huge for mpfr_sin to deal
+                                with, and trisections/bisections are simply
+                                too numerous, so we scale the value down
+                                to be < 2Pi and pass that remainder on
+                                to mpfr_sin
+*/
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), M;
+  mp_prec_t p;
+  mpfr_t i, j, k, m, pi;
+  char *lo;
+  mp_exp_t exp_lo;
+  int st, st0;
+    fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+    st = cputime ();
+    mpfr_init (i); /* target result precision */
+    mpfr_init (pi); /* pi to target precision */
+    mpfr_init (j); /* argument 6^(6^6), integer requiring 120640 bits (3769) */
+    mpfr_init (k); /* to get accurate remainder of j / 2PI we need a register of width prec(i) + prec(j) ? */
+    mpfr_init (m);
+    M = N;
+    do
+      {
+          M += 10;
+          mpfr_set_prec (i, 32);
+          mpfr_set_d (i, LOG2_10, GMP_RNDU);
+          mpfr_mul_ui (i, i, M, GMP_RNDU);
+          p = mpfr_get_ui (i, GMP_RNDU);
+          fprintf (stderr, "Setting precision to %lu\n", p);
+          mpfr_set_prec (i, p);
+          mpfr_set_prec (j, 120640);    /*    6^6^6   fits in this   */
+          mpfr_set_prec (m, 120640);
+          mpfr_set_prec (k, p + 120640);
+          mpfr_set_prec (pi, p + 120640);
+          mpfr_const_pi (pi, GMP_RNDN);
+          mpfr_mul_ui (pi, pi, 2, GMP_RNDN);            /*   pi = 2PI      */
+          mpfr_ui_pow_ui (j, 6, 46656, GMP_RNDN);       /*   j = 6^(6^6)   */
+          mpfr_div   (k, j, pi, GMP_RNDN);              /*   k = j / pi    */
+          mpfr_trunc (m, k);                            /*   m = floor(k) */
+          mpfr_mul (k, pi, m, GMP_RNDN);                /*   k = m * pi    */
+          mpfr_sub (k, j, k, GMP_RNDN);                 /*   k = j - k     */
+          mpfr_prec_round (k, p, GMP_RNDN);             /*   reduce it to target precision */
+          mpfr_sin (i, k, GMP_RNDN);
+          st0 = cputime ();
+          lo = mpfr_get_str (NULL, &exp_lo, 10, M, i, GMP_RNDN);
+          st0 = cputime () - st0;
+      }
+    while (can_round (lo + 1, N, M) == 0);
+    /* lo ++; this result is positive */
+    lo[N] = ’\0’;
+    printf ("%s\n", lo);
+    mpfr_clear (i);
+    mpfr_clear (j);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+
+
+Solution to Problem C09
+/* solution to problem C09 from the "many digits friendly competition":
+   compute the first 10^N decimal digits after the decimal point of
+   sin(10*arctan(tanh(Pi*sqrt(2011)/3))) ~ 0.999.
+    We compute with precision p and rounding to nearest:
+     q = o(Pi)
+     r = o(sqrt(2011))
+     s = o(q*r)
+     t = o(s/3)
+     u = o(tanh(t))
+     v = o(arctan(u))
+     w = o(10*v)
+     x = o(sin(w)).
+     For p >= 6, we have 2 <= q < 4, 32 <= r, t < 64, 128 <= s < 256,
+     1/2 <= u, v < 1, 4 <= w < 8.
+     More precisely, 45 <= t <= 48, 63/64 <= u <= 1, 61/8 <= w <= 8,
+     and sin(61/8) ~ 0.973 <= x <= 1.
+     p=6;
+     q = [approx(Pi,p,3),approx(Pi,p,2)]
+     r = [approx(sqrt(2011),p,3),approx(sqrt(2011),p,2)]
+     s = [approx(q[1]*r[1],p,3),approx(q[2]*r[2],p,2)]
+     t = [approx(s[1]/3,p,3),approx(s[2]/3,p,2)]
+     u = [approx(tanh(t[1]),p,3),approx(tanh(t[1]),p,2)]
+     v = [approx(atan(u[1]),p,3),approx(atan(u[2]),p,2)]
+     w = [approx(10*v[1],p,3),approx(10*v[2],p,2)]
+     We have q = Pi * (1+theta) with |theta| <= 2^(-p),
+     r = sqrt(2011) * (1+theta)
+     s = Pi*sqrt(2011) * (1+theta)^3
+     t = Pi*sqrt(2011)/3 * (1+theta)^4
+     Since (1+theta)^4 can be written 1+5*theta, the absolute error on t
+     is bounded by Pi*sqrt(2011)/3 * (5*theta) <= 235 * 2^(-p).
+     Thus err(u) <= 1/2*ulp(u) + err(t) * (1-tanh(alpha)^2)
+                 <= 2^(-p-1) + 235 * 2^(-p) * (1-tanh(45)^2)
+                 <= 2^(-p-1) + 2^(-119-p)
+                 <= 2^(-p).
+     err(v) <= 1/2*ulp(v) + err(u) / (1 + alpha^2)
+            <= 2^(-p-1) + 2^(-p) / (1 + (63/64)^2)
+            <= 2 * 2^(-p).
+     err(w) <= 1/2*ulp(w) + 10*err(v)
+            <= 2^(2-p) + 20*2^(-p)
+            <= 24 * 2^(-p).
+     Finally, err(x) <= 1/2*ulp(x) + err(w) * cos(alpha)
+                     <= 2^(-p-1) + 24 * 2^(-p)
+                     <= 2^(5-p).
+*/
+#include "many.h"
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), M;
+  mp_prec_t p;
+  mpfr_t i, j, k;
+  char *lo;
+  mp_exp_t exp_lo;
+  int st, st0 = 0;
+ fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+ st = cputime ();
+ mpfr_init (i);
+ mpfr_init (j);
+ mpfr_init (k);
+ M = N;
+ do
+   {
+       M += 10;
+       mpfr_set_prec (i, 32);
+       mpfr_set_d (i, LOG2_10, GMP_RNDU);
+       mpfr_mul_ui (i, i, M, GMP_RNDU);
+       mpfr_add_ui (i, i, 6, GMP_RNDU);
+       p = mpfr_get_ui (i, GMP_RNDU);
+       if (p < 11)
+         p = 11; /* so that 2011 is exact */
+       fprintf (stderr, "Setting precision to %lu\n", p);
+       mpfr_set_prec (i, p);
+       mpfr_set_prec (j, p);
+       mpfr_const_pi (i, GMP_RNDN);
+       mpfr_set_ui (j, 2011, GMP_RNDN);
+       mpfr_sqrt (j, j, GMP_RNDN);
+       mpfr_mul (i, i, j, GMP_RNDN);
+       mpfr_div_ui (i, i, 3, GMP_RNDN);
+       mpfr_tanh (i, i, GMP_RNDN);
+       mpfr_atan (i, i, GMP_RNDN);
+       mpfr_mul_ui (i, i, 10, GMP_RNDN);
+       mpfr_sin (i, i, GMP_RNDN);
+       st0 = cputime ();
+       lo = mpfr_get_str (NULL, &exp_lo, 10, M, i, GMP_RNDN);
+       st0 = cputime () - st0;
+   }
+ while (can_round (lo, N, M) == 0);
+ lo[N] = ’\0’;
+ printf ("%s\n", lo);
+ mpfr_clear (i);
+ mpfr_clear (j);
+ mpfr_clear (k);
+ end:
+  fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+  return 0;
+}
+
+
+Solution to Problem C10
+/* solution to problem C10 from the "many digits friendly competition":
+   compute the first 10^N decimal digits after the decimal point of
+   (7+2^(1/5)-5*8^(1/5))^(1/3) + 4^(1/5) - 2^(1/5).
+  With x = 2^(1/5), this expression is
+  (7 + x - 5*x^3)^(1/3) + x^2 - x.
+  We compute with precision p and rounding to nearest:
+     x = o(2^(1/5))
+     y = o(x^2)
+     z = o(y*x)
+     q = o(7+x)
+     r = o(5*z)
+     s = o(q-r)
+     t = o(s^(1/3))
+     u = o(t+y)
+     v = o(u-x).
+     p=10;
+     x = [approx(2^(1/5),p,3),approx(2^(1/5),p,2)]
+     y = [approx(x[1]^2,p,3),approx(x[2]^2,p,2)]
+     z = [approx(y[1]*x[1],p,3),approx(y[2]*x[2],p,2)]
+     q = [approx(7+x[1],p,3),approx(7+x[2],p,2)]
+     r = [approx(5*z[1],p,3),approx(5*z[2],p,2)]
+     s = [approx(q[1]-r[2],p,3),approx(q[2]-r[1],p,2)]
+     t = [approx(s[1]^(1/3),p,3),approx(s[2]^(1/3),p,2)]
+     u = [approx(t[1]+y[1],p,3),approx(t[2]+y[2],p,2)]
+     v = [approx(u[1]-x[2],p,3),approx(u[2]-x[1],p,2)]
+     For p >= 10, we have 1 <= x, y, z < 2, 8 <= q < 16,
+     4 <= r < 8, 1/2 <= s, t < 1, 2 <= u < 4, 1/2 <= v <= 2.
+     More precisely, 67/128 <= s <= 19/32.
+     We have x = 2^(1/5) * (1+theta), and the absolute error on x can be
+     bounded by 2^(1/5) * 2^(-p) <= 2^(1-p).
+            y = 2^(2/5) * (1+theta)^3
+            err(y) <= 2^(2/5) * (4*theta) <= 6 * 2^(-p).
+            z = 2^(3/5) * (1+theta)^5
+     err(q) <= 1/2*ulp(q) + err(x) <= 2^(3-p) + 2^(1-p) <= 10 * 2^(-p).
+     r = 5*2^(3/5) * (1+theta)^6
+     Since (1+theta)^6 can be written 1+7*theta, the absolute error on r
+     is bounded by 5*2^(3/5)*7*theta <= 54 * 2^(-p).
+     err(s) <= 1/2*ulp(s) + err(q) + err(r) <=
+     2^(-p-1) + 10 * 2^(-p) + 54 * 2^(-p) <= 65 * 2^(-p).
+     err(t) <= 1/2*ulp(t) + err(s) * (1/3*alpha^(-2/3))
+            <= 2^(-p-1) + 65 * 2^(-p) * (1/3*(67/128)^(-2/3))
+            <= 34 * 2^(-p).
+     err(u) <= 1/2*ulp(u) + err(t) + err(y)
+            <= 2^(1-p) + 34 * 2^(-p) + 6 * 2^(-p) <= 42 * 2^(-p).
+     err(v) <= 1/2*ulp(v) + err(u) + err(x)
+            <= 2^(-p) + 42 * 2^(-p) + 2^(1-p)
+            <= 45 * 2^(-p) <= 2^(6-p).
+*/
+#define WANT_MPFR_ROOT
+#include "many.h"
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]);
+  mp_prec_t p;
+  mpfr_t i, j, k, l;
+    char *lo;
+    int st, st0;
+    fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+    st = cputime ();
+    mpfr_init2 (i, 32);
+    mpfr_set_d (i, LOG2_10, GMP_RNDU);
+    mpfr_mul_ui (i, i, N, GMP_RNDU);
+    mpfr_add_ui (i, i, 7, GMP_RNDU);
+    p = mpfr_get_ui (i, GMP_RNDU);
+    if (p < 10)
+      p = 10;
+    fprintf (stderr, "Setting precision to %lu\n", p);
+    mpfr_set_prec (i, p);
+    mpfr_init2 (j, p);
+    mpfr_init2 (k, p);
+    mpfr_init2 (l, p);
+    mpfr_set_ui (i, 2, GMP_RNDN);
+    mpfr_root (i, i, 5, GMP_RNDN); /* x = 2^(1/5) */
+    mpfr_mul (j, i, i, GMP_RNDN); /* y */
+    mpfr_mul (k, j, i, GMP_RNDN); /* z */
+    mpfr_add_ui (l, i, 7, GMP_RNDN); /* q */
+    mpfr_mul_ui (k, k, 5, GMP_RNDN); /* r */
+    mpfr_sub (l, l, k, GMP_RNDN); /* s */
+    mpfr_root (l, l, 3, GMP_RNDN); /* t */
+    mpfr_add (l, l, j, GMP_RNDN); /* u */
+    mpfr_sub (i, l, i, GMP_RNDN); /* v */
+    st0 = cputime ();
+    lo = fixed_point_output (i, N);
+    st0 = cputime () - st0;
+    printf ("%s\n", lo);
+    free (lo);
+    mpfr_clear (i);
+    mpfr_clear (j);
+    mpfr_clear (k);
+    mpfr_clear (l);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+
+
+Solution to Problem C11
+#include "many.h"
+static void
+compval (mpfr_t x, mp_prec_t p)
+{
+  mpfr_t y, i;
+    mpfr_set_prec (x, p);
+    mpfr_init2 (y, p);
+    mpfr_init2 (i, 2);
+    mpfr_set_ui (i, 2, GMP_RNDN);
+    mpfr_sqrt (x, i, GMP_RNDN); /* err < 2^(-p) */
+    mpfr_tan (x, x, GMP_RNDN); /* err < (42 + 4) * 2^(-p) = 46 * 2^(-p) */
+    mpfr_set_ui (i, 1, GMP_RNDN);
+    mpfr_sin (y, i, GMP_RNDN); /* err < 1/2 * 2^(-p) */
+    mpfr_atanh (y, y, GMP_RNDN); /* err < (2 + 1) * 2^(-p) = 3 * 2^(-p) */
+    mpfr_add (x, x, y, GMP_RNDN); /* err < 53 * 2^(-p) -> 6 guard bits */
+    mpfr_clear (y);
+    mpfr_clear (i);
+}
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), M;
+  mp_prec_t p;
+  mpfr_t i, j;
+  char *lo;
+  mp_exp_t exp_lo;
+  int st, st0;
+    fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+    st = cputime ();
+    mpfr_init (i);
+    mpfr_init (j);
+    M = N;
+    do
+      {
+          M += 10;
+          mpfr_set_prec (i, 32);
+          mpfr_set_d (i, LOG2_10, GMP_RNDU);
+          mpfr_mul_ui (i, i, M, GMP_RNDU);
+          mpfr_add_ui (i, i, 6, GMP_RNDU);
+          p = mpfr_get_ui (i, GMP_RNDU);
+          fprintf (stderr, "Setting precision to %lu\n", p);
+          compval (i, p);
+          st0 = cputime ();
+          lo = mpfr_get_str (NULL, &exp_lo, 10, M + 1, i, GMP_RNDN);
+          st0 = cputime () - st0;
+      }
+    while (can_round (lo + 1, N, M) == 0);
+    lo++;
+    lo[N] = ’\0’;
+    printf ("%s\n", lo);
+    mpfr_clear (i);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+
+
+Solution to Problem C12
+#include "many.h"
+static void
+compval (mpfr_t x, mp_prec_t p)
+{
+    mpfr_t y, i;
+    mpfr_set_prec (x, p);
+    mpfr_init2 (y, p);
+    mpfr_init2 (i, 2);
+    mpfr_set_si (i, -2, GMP_RNDN);
+    mpfr_exp (y, i, GMP_RNDN); /* err < 1/8 * 2^(-p) */
+    mpfr_sqr (x, y, GMP_RNDN); /* err < 1/20 * 2^(-p) */
+    mpfr_add_ui (x, x, 1, GMP_RNDN); /* err < 21/20 * 2^(-p) */
+    mpfr_sqrt (x, x, GMP_RNDN); /* err < 61/40 * 2^(-p) */
+    mpfr_log1p (x, x, GMP_RNDN); /* err < (61/80 + 1/2) * 2^(-p) */
+    mpfr_asin (y, y, GMP_RNDN); /* err < 1/4 * 2^(-p) */
+    mpfr_add (x, x, y, GMP_RNDN); /* err < 121/80 * 2^(-p) -> 2 guard bits */
+    mpfr_clear (y);
+    mpfr_clear (i);
+}
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), M;
+  mp_prec_t p;
+  mpfr_t i, j;
+  char *lo;
+  mp_exp_t exp_lo;
+  int st, st0;
+    fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+    st = cputime ();
+    mpfr_init (i);
+    mpfr_init (j);
+    M = N;
+    do
+      {
+          M += 10;
+          mpfr_set_prec (i, 32);
+          mpfr_set_d (i, LOG2_10, GMP_RNDU);
+          mpfr_mul_ui (i, i, M, GMP_RNDU);
+          mpfr_add_ui (i, i, 2, GMP_RNDU);
+          p = mpfr_get_ui (i, GMP_RNDU);
+          fprintf (stderr, "Setting precision to %lu\n", p);
+          compval (i, p);
+          st0 = cputime ();
+          lo = mpfr_get_str (NULL, &exp_lo, 10, M, i, GMP_RNDN);
+          st0 = cputime () - st0;
+      }
+    while (can_round (lo, N, M) == 0);
+    lo[N] = ’\0’;
+    printf ("%s\n", lo);
+    mpfr_clear (i);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+Solution to Problem C13
+#include "many.h"
+#define LOG2_39P99 5.3215674 /* upper approximation to log(39.99)/log(2) */
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), M;
+  mp_prec_t p;
+  mpfr_t i, j;
+  char *lo;
+  mp_exp_t exp_lo;
+  int k;
+  int st, st0;
+    fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+    st = cputime ();
+    mpfr_init (i);
+    mpfr_init (j);
+    M = N;
+    do
+      {
+          M += 10;
+          mpfr_set_prec (i, 32);
+          mpfr_set_prec (j, 32);
+          mpfr_set_d (i, LOG2_39P99, GMP_RNDU);
+          mpfr_mul_ui (i, i, M, GMP_RNDU);
+          mpfr_add_ui (i, i, 3, GMP_RNDU);
+          p = mpfr_get_ui (i, GMP_RNDU);
+          fprintf (stderr, "Setting precision to %lu\n", p);
+          mpfr_set_prec (i, p);
+          mpfr_set_prec (j, p);
+          mpfr_set_d (i, 0.5, GMP_RNDN);
+          for (k = 0; k < (int) N; k++)
+            {
+              mpfr_ui_sub (j, 1, i, GMP_RNDN);
+              mpfr_mul (i, i, j, GMP_RNDN);
+              mpfr_mul_ui (i, i, 3999, GMP_RNDN);
+              mpfr_div_ui (i, i, 1000, GMP_RNDN);
+            }
+          st0 = cputime ();
+          lo = mpfr_get_str (NULL, &exp_lo, 10, M, i, GMP_RNDN);
+          st0 = cputime () - st0;
+      }
+    while (can_round (lo, N, M) == 0);
+    lo[N] = ’\0’;
+    printf ("%s\n", lo);
+    mpfr_clear (i);
+    mpfr_clear (j);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+Solution to Problem C14
+#include "many.h"
+#define CONST 438.28595410261431 /* upper approximation of 100*log(a)/log(2)
+                                    where a = 10+sqrt(118). */
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), M;
+  mp_prec_t p;
+  mpfr_t h, i, j;
+  mpfr_ptr t[4];
+  char *lo;
+  mp_exp_t exp_lo;
+  int k;
+  int st, st0;
+  fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+  st = cputime ();
+  mpfr_init (h);
+  mpfr_init (i);
+  mpfr_init (j);
+  M = 8 * N;
+  do
+    {
+        M += 10;
+        p = atoi (argv[2]);
+        fprintf (stderr, "Setting precision to %lu\n", p);
+        mpfr_set_prec (h, p);
+        mpfr_set_prec (i, p);
+        mpfr_set_prec (j, p);
+        t[0] = h;
+        mpfr_set_ui (h, 14, GMP_RNDN);
+        mpfr_div_ui (h, h, 3, GMP_RNDN); /* a0 = 14/3 */
+        t[1] = i;
+        mpfr_set_ui (i, 5, GMP_RNDN); /* a1 = 5 */
+        t[2] = j;
+        mpfr_set_ui (j, 184, GMP_RNDN);
+        mpfr_div_ui (j, j, 35, GMP_RNDN); /* a1 = 184/35 */
+        for (k = 0; k < 100 * (int) N; k++)
+          {
+            mpfr_ui_div (t[0], 9000, t[0], GMP_RNDN);
+            mpfr_ui_sub (t[0], 6390, t[0], GMP_RNDN);
+            mpfr_div (t[0], t[0], t[1], GMP_RNDN);
+            mpfr_ui_sub (t[0], 1463, t[0], GMP_RNDN);
+            mpfr_div (t[0], t[0], t[2], GMP_RNDN);
+            mpfr_ui_sub (t[0], 114, t[0], GMP_RNDN);
+            t[3] = t[0];
+            t[0] = t[1];
+            t[1] = t[2];
+            t[2] = t[3];
+          }
+       st0 = cputime ();
+       lo = mpfr_get_str (NULL, &exp_lo, 10, M + 1, t[2], GMP_RNDN);
+       st0 = cputime () - st0;
+      }
+    while (can_round (lo + 1, N, M) == 0);
+    lo += 3; /* to skip the initial 5 */
+    lo[N] = ’\0’;
+    printf ("%s\n", lo);
+    mpfr_clear (i);
+    mpfr_clear (j);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+
+
+Solution to Problem C15
+/* solution to problem C15 from the "many digits friendly competition":
+   compute the first 10^N decimal digits after the decimal point of
+   h(10^(N+1)) where
+   h(n) = sum(1/k, k=n..n^2).
+     According to (6.3.2) in Abramowitz & Stegun, we have:
+     Psi(n) = -gamma + sum(1/k, k=1..n-1)
+     thus h(n) = Psi(n^2+1) - Psi(n) and we are reduced to the problem of
+     computing n/10 digits of Psi(n^2+1) - Psi(n).
+     Formula (6.3.18) from Abramowitz & Stegun gives:
+     Psi(z) ~ log(z) - 1/(2z) - sum(B[2k]/(2kz^(2k)), k=1..infinity).
+     Since we have |B[2k]| <= 2*(2k)!/(2Pi)^(2k)/(1-2^(1-2k)) (23.1.15),
+     we deduce |B[2k]/(2kz^(2k))| <= 2/k (2k)!/(2Piz)^(2k) for k >= 1
+     Using n! <= (n/e)^n*sqrt(8*n) which is true for n >= 1, we get
+     |B[2k]/(2kz^(2k))| <= 8 * (k/(ePiz))^(2k).
+     The minimum is of (k/(ePiz))^(2k) is obtained for k ~ Piz,
+     with a value of e^(-2k) ~ e^(-2Piz). Thus to get a sufficient
+     accuracy, we need that z is large enough.
+     Here we have:
+     (a) for Psi(n): z=n and we want n/10 digits, i.e. an error of 10^(-n/10).
+         We have e^(-2Piz) ~ 2^(-9.06n) and 10^(-n/10) ~ 2^(-0.33n), thus ok.
+     (b) for Psi(n^2+1): z=n^2+1 and we still want n/10 digits. This is ok too.
+     Let R(z) = sum(B[2k]/(2kz^(2k)), k=1..infinity).
+     We have Psi(n^2+1) - Psi(n) ~ log((n^2+1)/n) - 1/(2(n^2+1)) + 1/(2n)
+                                   + R(n) - R(n^2+1).
+*/
+#include "many.h"
+#define USE_H
+#ifdef USE_H
+/* return 1/(a+1) + ... + 1/b into p/q */
+void
+h (mpz_t P, mpz_t Q, unsigned long a, unsigned long b, mp_prec_t p,
+   mp_rnd_t rnd)
+{
+  if (a + 1 == b)
+    {
+      mpz_set_ui (P, 1);
+      mpz_set_ui (Q, b);
+    }
+  else
+    {
+      unsigned long c = (a + b) / 2 ;
+      mpz_t P2, Q2;
+      size_t lq, lp, l;
+      h (P, Q, a, c, p, rnd);
+      mpz_init (P2);
+      mpz_init (Q2);
+      h (P2, Q2, c, b, p, rnd);
+      /* P/Q + P2/Q2 = (P*Q2+Q*P2)/(Q*Q2) */
+      mpz_mul (P, P, Q2);
+      mpz_mul (P2, P2, Q);
+      mpz_add (P, P, P2);
+      mpz_mul (Q, Q, Q2);
+      if ((lq = mpz_sizeinbase (Q, 2)) > p && (lp = mpz_sizeinbase (P, 2)) > p)
+        {
+          l = (lq > lp) ? lp : lq;
+          l = l - p;
+          if (rnd == GMP_RNDD)
+            {
+              mpz_tdiv_q_2exp (P, P, l);
+              mpz_cdiv_q_2exp (Q, Q, l);
+            }
+          else /* GMP_RNDU */
+            {
+              mpz_cdiv_q_2exp (P, P, l);
+              mpz_tdiv_q_2exp (Q, Q, l);
+            }
+        }
+      mpz_clear (P2);
+      mpz_clear (Q2);
+    }
+}
+#endif
+/* [Copied from mpfr/lngamma.c.]
+   assuming b[0]...b[2(n-1)] are computed, computes and stores B[2n]*(2n+1)!
+  t/(exp(t)-1) = sum(B[j]*t^j/j!, j=0..infinity)
+  thus t = (exp(t)-1) * sum(B[j]*t^j/j!, n=0..infinity).
+  Taking the coefficient of degree n+1 > 1, we get:
+  0 = sum(1/(n+1-k)!*B[k]/k!, k=0..n)
+  which gives:
+  B[n] = -sum(binomial(n+1,k)*B[k], k=0..n-1)/(n+1).
+  Let C[n] = B[n]*(n+1)!.
+  Then C[n] = -sum(binomial(n+1,k)*C[k]*n!/(k+1)!,   k=0..n-1),
+  which proves that the C[n] are integers.
+*/
+static mpz_t*
+bernoulli (mpz_t *b, unsigned long n)
+{
+  if (n == 0)
+    {
+      b = (mpz_t *) (*__gmp_allocate_func) (sizeof (mpz_t));
+      mpz_init_set_ui (b[0], 1);
+    }
+  else
+    {
+      mpz_t t;
+      unsigned long k;
+       b = (mpz_t *) (*__gmp_reallocate_func)
+         (b, n * sizeof (mpz_t), (n + 1) * sizeof (mpz_t));
+       mpz_init (b[n]);
+       /* b[n] = -sum(binomial(2n+1,2k)*C[k]*(2n)!/(2k+1)!, k=0..n-1) */
+       mpz_init_set_ui (t, 2 * n + 1);
+       mpz_mul_ui (t, t, 2 * n - 1);
+       mpz_mul_ui (t, t, 2 * n);
+       mpz_mul_ui (t, t, n);
+       mpz_div_ui (t, t, 3); /* exact: t=binomial(2*n+1,2*k)*(2*n)!/(2*k+1)!
+                                for k=n-1 */
+       mpz_mul (b[n], t, b[n-1]);
+       for (k = n - 1; k-- > 0;)
+         {
+           if (k < 128)
+             mpz_mul_ui (t, t, (2 * k + 1) * (2 * k + 2) * (2 * k + 2) * (2 * k + 3));
+           else if (k < 32767)
+             {
+               mpz_mul_ui (t, t, (2 * k + 1) * (2 * k + 3));
+               mpz_mul_ui (t, t, (2 * k + 2) * (2 * k + 2));
+             }
+           else
+             {
+               mpz_mul_ui (t, t, 2 * k + 1);
+               mpz_mul_ui (t, t, 2 * k + 2);
+               mpz_mul_ui (t, t, 2 * k + 2);
+               mpz_mul_ui (t, t, 2 * k + 3);
+             }
+           if (n - k < 32768)
+             mpz_div_ui (t, t, (2 * (n - k) + 1) * 2 * (n - k));
+           else
+             {
+               mpz_div_ui (t, t, 2 * (n - k) + 1);
+               mpz_div_ui (t, t, 2 * (n - k));
+             }
+           mpz_addmul (b[n], t, b[k]);
+         }
+       /* take into account C[1] */
+       mpz_mul_ui (t, t, 2 * n + 1);
+       mpz_div_2exp (t, t, 1);
+       mpz_sub (b[n], b[n], t);
+       mpz_neg (b[n], b[n]);
+       mpz_clear (t);
+      }
+    return b;
+}
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), M, k, n;
+  mp_prec_t p;
+  mpfr_t i, j, t, s;
+  char *lo;
+  int st, st0, stb = 0;
+  mp_exp_t e;
+  mpz_t *B, tmp;
+  unsigned long Bm = 0; /* number of allocated B[] */
+  unsigned long oldBm;
+  int overflow;
+  mpz_t P, Q;
+ fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+ st = cputime ();
+ mpfr_init (i);
+ mpfr_init (j);
+ mpfr_init (t);
+ mpfr_init (s);
+ mpz_init (tmp);
+ mpz_init (P);
+ mpz_init (Q);
+ n = 10 * N;
+ /* h(10*N) is about log(10*N).
+    For N<=10^7, this is less than 8 digits. */
+ M = N + 8;
+ do
+   {
+       M += 10;
+       mpfr_set_prec (i, 32);
+       mpfr_set_d (i, LOG2_10, GMP_RNDU);
+       mpfr_mul_ui (i, i, M, GMP_RNDU);
+       mpfr_add_ui (i, i, 6, GMP_RNDU);
+       p = mpfr_get_ui (i, GMP_RNDU);
+       fprintf (stderr, "Setting precision to %lu\n", p);
+       mpfr_set_prec (i, p);
+       mpfr_set_prec (j, p);
+       mpfr_set_prec (t, p);
+       mpfr_set_prec (s, p);
+       if (Bm == 0)
+         {
+           B = bernoulli ((mpz_t *) 0, 0);
+           B = bernoulli (B, 1);
+           Bm = 2;
+         }
+      /* first compute R(n) in s */
+      st0 = cputime ();
+#ifndef USE_H
+      mpfr_set_ui (s, 0, GMP_RNDN); /* sum */
+      mpfr_set_ui (j, 1, GMP_RNDN); /* 1/(2k+1)!/z^(2k) */
+      for (k = 1; ; k++)
+        {
+           mpfr_div_ui (j, j, 2 * k, GMP_RNDN);
+           mpfr_div_ui (j, j, 2 * k + 1, GMP_RNDN);
+           mpfr_div_ui (j, j, n, GMP_RNDN);
+           mpfr_div_ui (j, j, n, GMP_RNDN);
+           /* compute C[2k] */
+           if (Bm <= k)
+             {
+               stb -= cputime ();
+               B = bernoulli (B, k); /* B[2m]*(2m+1)!, exact */
+               stb += cputime ();
+               Bm ++;
+             }
+           mpfr_mul_z (t, j, B[k], GMP_RNDN);
+           mpfr_div_ui (t, t, 2 * k, GMP_RNDN);
+           mpfr_add (s, s, t, GMP_RNDN);
+           if (mpfr_get_exp (t) + (mp_exp_t) p < 0)
+             break;
+          }
+        fprintf (stderr, "Psi(n) needed %u terms\n", k);
+        fprintf (stderr, "last B[2k] has %lu bits\n", mpz_sizeinbase (B[k], 2));
+        fprintf (stderr, "bernoulli took %dms\n", stb);
+#else
+      h (P, Q, 0, 10 * N - 1, p, GMP_RNDD);
+      mpfr_set_z (s, P, GMP_RNDN);
+      mpfr_div_z (s, s, Q, GMP_RNDN);
+      mpfr_neg (s, s, GMP_RNDN);
+#endif
+      st0 = cputime () - st0;
+      fprintf (stderr, "Psi(n) needed %dms\n", st0);
+        /* now compute R(n^2+1) and subtract it to s */
+        st0 = cputime ();
+        mpfr_set_ui (j, 1, GMP_RNDN); /* 1/(2k+1)!/z^(2k) */
+        overflow = n >= 1 << (mp_bits_per_limb / 2);
+        if (overflow)
+          {
+            mpz_set_ui (tmp, n);
+            mpz_mul (tmp, tmp, tmp); /* n^2 */
+            mpz_add_ui (tmp, tmp, 1); /* n^2+1 */
+            mpz_mul (tmp, tmp, tmp); /* (n^2+1)^2 */
+            mpfr_set_prec (i, mpz_sizeinbase (tmp, 2));
+            mpfr_set_z (i, tmp, GMP_RNDN);
+          }
+        for (k = 1; ; k++)
+          {
+            mpfr_div_ui (j, j, 2 * k, GMP_RNDN);
+            mpfr_div_ui (j, j, 2 * k + 1, GMP_RNDN);
+            if (overflow)
+              {
+                mpfr_div (j, j, i, GMP_RNDN);
+              }
+            else
+              {
+                mpfr_div_ui (j, j, n * n + 1, GMP_RNDN);
+                mpfr_div_ui (j, j, n * n + 1, GMP_RNDN);
+              }
+            /* compute C[2k] */
+         if (Bm <= k) /* should not happen here */
+           {
+             stb -= cputime ();
+             B = bernoulli (B, k); /* B[2m]*(2m+1)!, exact */
+             stb += cputime ();
+             Bm ++;
+           }
+         mpfr_mul_z (t, j, B[k], GMP_RNDN);
+         mpfr_div_ui (t, t, 2 * k, GMP_RNDN);
+         mpfr_sub (s, s, t, GMP_RNDN);
+         if (mpfr_get_exp (t) + (mp_exp_t) p < 0)
+           break;
+       }
+     st0 = cputime () - st0;
+     fprintf (stderr, "Psi(n^2+1) needed %u terms and %dms\n", k, st0);
+     fprintf (stderr, "bernoulli took %dms\n", stb);
+     if (overflow)
+       mpfr_set_prec (i, p);
+      /* add log((n^2+1)/n), or log(n^2+1) for USE_H */
+      mpz_set_ui (tmp, n);
+      mpz_mul_ui (tmp, tmp, n);
+      mpz_add_ui (tmp, tmp, 1); /* n^2+1 */
+      mpfr_set_z (i, tmp, GMP_RNDN);
+#ifndef USE_H
+      mpfr_div_ui (i, i, n, GMP_RNDN);
+#endif
+      mpfr_log (i, i, GMP_RNDN);
+      mpfr_add (s, s, i, GMP_RNDN);
+      /* add 1/(2n) - 1/(2(n^2+1)) = 1/2 * (n^2 - n + 1)/(n^2 + 1)/n */
+      mpfr_set_z (i, tmp, GMP_RNDN); /* n^2+1 */
+#ifdef USE_H
+      mpfr_ui_div (i, 1, i, GMP_RNDN);
+      mpfr_neg (i, i, GMP_RNDN);
+#else
+      mpfr_sub_ui (i, i, n, GMP_RNDN); /* n^2 - n + 1 */
+      mpfr_div_z (i, i, tmp, GMP_RNDN);
+      mpfr_div_ui (i, i, n, GMP_RNDN);
+#endif
+      mpfr_div_2exp (i, i, 1, GMP_RNDN);
+      mpfr_add (s, s, i, GMP_RNDN);
+#ifdef USE_H
+      mpfr_const_euler (j, GMP_RNDN);
+      mpfr_add (s, s, j, GMP_RNDN);
+#endif
+     st0 = cputime ();
+     lo = mpfr_get_str (NULL, &e, 10, M, s, GMP_RNDN);
+     st0 = cputime () - st0;
+   }
+ while (can_round (lo + e, N, M - e) == 0);
+ lo += e;
+ lo[N] = ’\0’;
+ printf ("%s\n", lo);
+ oldBm = Bm;
+ while (Bm--)
+      mpz_clear (B[Bm]);
+    (*__gmp_free_func) (B, oldBm * sizeof (mpz_t));
+    mpfr_clear (i);
+    mpfr_clear (j);
+    mpfr_clear (t);
+    mpfr_clear (s);
+    mpz_clear (tmp);
+    mpz_clear (P);
+    mpz_clear (Q);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+
+
+Solution to Problem C16
+/* solution to problem C16 from the "many digits friendly competition" */
+#include "many.h"
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), M;
+  mp_prec_t p;
+  mpfr_t i, j;
+  char *lo, *hi;
+  mp_exp_t exp_lo, exp_hi;
+  int k;
+  int st;
+    fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+    st = cputime ();
+    mpfr_init (i);
+    mpfr_init (j);
+    M = N;
+    do
+      {
+          M += 10;
+          p = (mp_prec_t) (9.33 * (double) M + 10.0); /* 9.33 ~ log(640)/log(2) */
+          fprintf (stderr, "Setting initial precision to %lu\n", p);
+          mpfr_set_prec (i, p);
+          mpfr_set_prec (j, p);
+          mpfr_set_ui (j, 1, GMP_RNDN);
+          for (k = N; k >= 1; k--)
+            {
+              if (k <= 1625)
+                mpfr_mul_ui (j, j, k * k * k, GMP_RNDN);
+              else if (k <= 65535)
+                {
+                  mpfr_mul_ui (j, j, k * k, GMP_RNDN);
+                  mpfr_mul_ui (j, j, k, GMP_RNDN);
+                }
+              else
+                {
+               mpfr_mul_ui (j, j, k, GMP_RNDN);
+               mpfr_mul_ui (j, j, k, GMP_RNDN);
+               mpfr_mul_ui (j, j, k, GMP_RNDN);
+             }
+           if (k <= 812)
+             mpfr_div_ui (j, j, (2 * k + 1) * (2 * k + 1) * (2 * k + 1), GMP_RNDN
+);
+           else if (k <= 32767)
+             {
+               mpfr_div_ui (j, j, (2 * k + 1) * (2 * k + 1), GMP_RNDN);
+               mpfr_div_ui (j, j, 2 * k + 1, GMP_RNDN);
+             }
+           else
+             {
+               mpfr_div_ui (j, j, 2 * k + 1, GMP_RNDN);
+               mpfr_div_ui (j, j, 2 * k + 1, GMP_RNDN);
+               mpfr_div_ui (j, j, 2 * k + 1, GMP_RNDN);
+             }
+           mpfr_add_ui (j, j, 21 * k - 8, GMP_RNDN);
+           mpfr_div_2exp (j, j, 3, GMP_RNDN);
+         }
+       mpfr_const_pi (i, GMP_RNDN);
+       mpfr_mul (i, i, i, GMP_RNDN);
+       mpfr_div_ui (i, i, 6, GMP_RNDN);
+       mpfr_sub (i, i, j, GMP_RNDN);
+        lo = mpfr_get_str (NULL, &exp_lo, 10, N, i, GMP_RNDZ);
+      }
+    while (can_round (lo, N, M) == 0);
+    lo[N] = ’\0’;
+    printf ("%s\n", lo);
+    mpfr_clear (i);
+    mpfr_clear (j);
+    fprintf (stderr, "Cputime: %dms\n", cputime () - st);
+    return 0;
+}
+
+
+Solution to Problem C17
+#include <assert.h>
+#include "many.h"
+#ifndef MPFR_PREC
+#define MPFR_PREC(z) mpfr_get_prec(z)
+#endif
+#ifndef MPFR_INT_CEIL_LOG2
+#define MPFR_INT_CEIL_LOG2(n) (unsigned long) ceil(log((double) n) * 1.4426950408889634)
+#endif
+static void
+zeta_ui (mpfr_ptr z3, mpfr_ptr z5, mp_prec_t p)
+{
+  mp_prec_t pz;
+  unsigned long n, k, err3, err5, kbits;
+  mpz_t d, t, s3, s5, q3, q5;
+int loop = 0;
+assert(p > 5);
+pz = p;
+mpz_init (s3);
+mpz_init (s5);
+mpz_init (d);
+mpz_init (t);
+mpz_init (q3);
+mpz_init (q5);
+p += MPFR_INT_CEIL_LOG2(p); /* account of the n term in the error */
+do
+  {
+      if (loop++)
+        fprintf (stderr, "recompute\n");
+      p += MPFR_INT_CEIL_LOG2(p) + 1;
+      /* 0.39321985067869744 = log(2)/log(3+sqrt(8)) */
+      n = 1 + (unsigned long) (0.39321985067869744 * (double) p);
+      err3 = err5 = n + 4;
+      mpfr_set_prec (z3, p);
+      mpfr_set_prec (z5, p);
+      /* computation of the d[k] */
+      mpz_set_ui (s3, 0);
+      mpz_set_ui (s5, 0);
+      mpz_set_ui (t, 1);
+      mpz_mul_2exp (t, t, 2 * n - 1); /* t[n] */
+      mpz_set (d, t);
+      for (k = n; k > 0; k--)
+        {
+          mpz_ui_pow_ui (q3, k, 3);
+          kbits = mpz_sizeinbase (q3, 2);
+          /* if k^m is too large, use mpz_tdiv_q */
+          if (kbits > 2 * GMP_LIMB_BITS)
+            {
+              mpz_tdiv_q (q3, d, q3);
+            }
+          else /* use several mpz_tdiv_q_ui calls */
+            {
+              unsigned long km = k, mm = 3 - 1;
+              while (mm > 0 && km < ULONG_MAX / k)
+                {
+                  km *= k;
+                  mm --;
+                }
+              mpz_tdiv_q_ui (q3, d, km);
+              while (mm > 0)
+                {
+                  km = k;
+                  mm --;
+                  while (mm > 0 && km < ULONG_MAX / k)
+                    {
+                      km *= k;
+                      mm --;
+                    }
+                  mpz_tdiv_q_ui (q3, q3, km);
+               }
+           }
+         if (k % 2)
+           mpz_add (s3, s3, q3);
+         else
+           mpz_sub (s3, s3, q3);
+         mpz_ui_pow_ui (q5, k, 5);
+         kbits = mpz_sizeinbase (q5, 2);
+         /* if k^m is too large, use mpz_tdiv_q */
+         if (kbits > 2 * GMP_LIMB_BITS)
+           {
+             mpz_tdiv_q (q5, d, q5);
+           }
+         else /* use several mpz_tdiv_q_ui calls */
+           {
+             unsigned long km = k, mm = 5 - 1;
+             while (mm > 0 && km < ULONG_MAX / k)
+               {
+                 km *= k;
+                 mm --;
+               }
+             mpz_tdiv_q_ui (q5, d, km);
+             while (mm > 0)
+               {
+                 km = k;
+                 mm --;
+                 while (mm > 0 && km < ULONG_MAX / k)
+                   {
+                     km *= k;
+                     mm --;
+                   }
+                 mpz_tdiv_q_ui (q5, q5, km);
+               }
+           }
+         if (k % 2)
+           mpz_add (s5, s5, q5);
+         else
+           mpz_sub (s5, s5, q5);
+          /* we have d[k] = sum(t[i], i=k+1..n)
+             with t[i] = n*(n+i-1)!*4^i/(n-i)!/(2i)!
+             t[k-1]/t[k] = (2k)*(2k-1)/(n-k+1)/(n+k-1)/4 */
+#if (GMP_LIMB_BITS == 32)
+#define KMAX 46341 /* max k such that k*(2k-1) < 2^32 */
+#elif (GMP_LIMB_BITS == 64)
+#define KMAX 3037000500
+#endif
+#ifdef KMAX
+          if (k <= KMAX)
+            mpz_mul_ui (t, t, k * (2 * k - 1));
+          else
+#endif
+            {
+              mpz_mul_ui (t, t, k);
+              mpz_mul_ui (t, t, 2 * k - 1);
+            }
+          mpz_div_2exp (t, t, 1);
+         if (n < 1UL << (GMP_LIMB_BITS / 2))
+           {
+             /* (n - k + 1) * (n + k - 1) < n^2 */
+             mpz_divexact_ui (t, t, (n - k + 1) * (n + k - 1));
+           }
+         else
+           {
+             mpz_divexact_ui (t, t, n - k + 1);
+             mpz_divexact_ui (t, t, n + k - 1);
+           }
+         mpz_add (d, d, t);
+     }
+   /* multiply by 1/(1-2^(1-m)) = 1 + 2^(1-m) + 2^(2-m) + ... */
+   mpz_div_2exp (t, s3, 3 - 1);
+   do
+     {
+       err3 ++;
+       mpz_add (s3, s3, t);
+       mpz_div_2exp (t, t, 3 - 1);
+     }
+   while (mpz_cmp_ui (t, 0) > 0);
+   /* divide by d[n] */
+   mpz_mul_2exp (s3, s3, p);
+   mpz_tdiv_q (s3, s3, d);
+   mpfr_set_z (z3, s3, GMP_RNDN);
+   mpfr_div_2exp (z3, z3, p, GMP_RNDN);
+   /* multiply by 1/(1-2^(1-m)) = 1 + 2^(1-m) + 2^(2-m) + ... */
+   mpz_div_2exp (t, s5, 5 - 1);
+   do
+     {
+       err5 ++;
+       mpz_add (s5, s5, t);
+       mpz_div_2exp (t, t, 5 - 1);
+     }
+   while (mpz_cmp_ui (t, 0) > 0);
+   /* divide by d[n] */
+   mpz_mul_2exp (s5, s5, p);
+   mpz_tdiv_q (s5, s5, d);
+   mpfr_set_z (z5, s5, GMP_RNDN);
+   mpfr_div_2exp (z5, z5, p, GMP_RNDN);
+   err3 = MPFR_INT_CEIL_LOG2 (err3);
+   err5 = MPFR_INT_CEIL_LOG2 (err5);
+  }
+while (mpfr_can_round (z3, p - err3, GMP_RNDN, GMP_RNDZ, pz + 1) == 0 &&
+       mpfr_can_round (z5, p - err5, GMP_RNDN, GMP_RNDZ, pz + 1) == 0);
+mpz_clear (d);
+mpz_clear (t);
+mpz_clear (q3);
+mpz_clear (q5);
+mpz_clear (s3);
+mpz_clear (s5);
+mpfr_prec_round (z3, pz, GMP_RNDN);
+mpfr_prec_round (z5, pz, GMP_RNDN);
+}
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), M;
+  mp_prec_t p;
+  mpfr_t i, j, k;
+  char *lo;
+  mp_exp_t exp_lo;
+  int st, st0;
+    fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+    st = cputime ();
+    mpfr_init (i);
+    mpfr_init (j);
+    mpfr_init (k);
+    M = N;
+    do
+      {
+          M += 10;
+          mpfr_set_prec (i, 32);
+          mpfr_set_d (i, LOG2_10, GMP_RNDU);
+          mpfr_mul_ui (i, i, M, GMP_RNDU);
+          mpfr_add_ui (i, i, 4, GMP_RNDU);
+          p = mpfr_get_ui (i, GMP_RNDU);
+          fprintf (stderr, "Setting precision to %lu\n", p);
+          mpfr_set_prec (i, p);
+          mpfr_set_prec (j, p);
+          mpfr_set_prec (k, p);
+          mpfr_const_pi (i, GMP_RNDN); /* err <= 2^(-p+1) */
+          mpfr_sqr (i, i, GMP_RNDN); /* err < 21 * 2^(-p) */
+          mpfr_div_ui (i, i, 3, GMP_RNDN); /* err < 9 * 2^(-p) */
+          mpfr_sub_ui (i, i, 1, GMP_RNDN); /* err < 9 * 2^(-p) */
+          zeta_ui (j, k, p); /* err <= 2^(-p) on j and k */
+          mpfr_sub_ui (j, j, 1, GMP_RNDN); /* err <= 2^(-p) */
+          mpfr_sub_ui (k, k, 1, GMP_RNDN); /* err <= 2^(-p) */
+          mpfr_mul (i, i, j, GMP_RNDN); /* err < 4.5 * 2^(-p) */
+          mpfr_add (i, i, k, GMP_RNDN); /* err < 6 * 2^(-p) */
+          mpfr_mul_2ui (i, i, 1, GMP_RNDN); /* err < 12 * 2^(-p) */
+          /* We chose p to satisfy:
+               p > log2(12 * 10^M) = log2(12) + M.log2(10) */
+          st0 = cputime ();
+          lo = mpfr_get_str (NULL, &exp_lo, 10, M, i, GMP_RNDN);
+          st0 = cputime () - st0;
+      }
+    while (can_round (lo, N, M) == 0);
+    lo[N] = ’\0’;
+    printf ("%s\n", lo);
+    mpfr_clear (i);
+    mpfr_clear (j);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+Solution to Problem C18
+/* solution to problem C18 from the "many digits friendly competition":
+   compute the first 10^N decimal digits after the decimal point of
+   Catalan’s constant G. */
+#include "many.h"
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), M;
+  mp_prec_t p;
+  mpfr_t i;
+  char *lo;
+  mp_exp_t exp_lo;
+  int st, st0;
+    fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+    st = cputime ();
+    mpfr_init (i);
+    M = N;
+    do
+      {
+          M += 10;
+          mpfr_set_prec (i, 32);
+          mpfr_set_d (i, LOG2_10, GMP_RNDU);
+          mpfr_mul_ui (i, i, M, GMP_RNDU);
+          p = mpfr_get_ui (i, GMP_RNDU);
+          fprintf (stderr, "Setting precision to %lu\n", p);
+          mpfr_set_prec (i, p);
+          mpfr_const_catalan (i, GMP_RNDN);
+          st0 = cputime ();
+          lo = mpfr_get_str (NULL, &exp_lo, 10, M, i, GMP_RNDN);
+          st0 = cputime () - st0;
+      }
+    while (can_round (lo, N, M) == 0);
+    lo[N] = ’\0’;
+    printf ("%s\n", lo);
+    mpfr_clear (i);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+
+
+Solution to Problem C19
+/* solution to problem C19 from the "many digits friendly competition":
+   compute the first 10^N decimal digits after the decimal point of
+   L = sum((1/7)^(n^3+1), n=1..infinity). */
+#include "many.h"
+int
+main (int argc, char *argv[])
+{
+    unsigned long N = atoi (argv[1]), M;
+    mp_prec_t p, q, j;
+    mpfr_t i;
+    char *lo;
+    mp_exp_t exp_lo;
+    int st, st0;
+    fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+    st = cputime ();
+    mpfr_init (i);
+    M = N;
+    do
+      {
+          M += 10;
+          mpfr_set_prec (i, 32);
+          /* first compute q = ceil(1 + M*log(10)/log(7)) */
+          mpfr_set_d (i, LOG7_10, GMP_RNDU);
+          mpfr_mul_ui (i, i, M, GMP_RNDU);
+          mpfr_add_ui (i, i, 1, GMP_RNDU);
+          q = mpfr_get_ui (i, GMP_RNDU);
+          fprintf (stderr, "Truncating L to %lu digits\n", q);
+          lo = (char*) malloc (q + 3);
+          memset (lo, ’0’, q + 2);
+          lo[1] = ’.’;
+          lo[q + 2] = ’\0’;
+          for (j = 1; j * j * j < q; j++)
+            lo[j * j * j + 2] = ’1’;
+          mpfr_set_d (i, LOG2_10, GMP_RNDU);
+          mpfr_mul_ui (i, i, M, GMP_RNDU);
+          mpfr_add_ui (i, i, 1, GMP_RNDU);
+          p = mpfr_get_ui (i, GMP_RNDU);
+          fprintf (stderr, "Setting precision to %lu\n", p);
+          mpfr_set_prec (i, p);
+          mpfr_set_str (i, lo, 7, GMP_RNDN);
+          free (lo);
+          st0 = cputime ();
+          lo = mpfr_get_str (NULL, &exp_lo, 10, M, i, GMP_RNDN);
+          st0 = cputime () - st0;
+      }
+    while (can_round (lo, N - 1, M) == 0);
+    lo[N-1] = ’\0’;
+    printf ("0%s\n", lo);
+    mpfr_clear (i);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+Solution to Problem C20
+/* implement Lehmer’s method (page 4, equation (3)) from
+   http://web.comlab.ox.ac.uk/oucl/work/richard.brent/pub/pub166.html
+*/
+#include "many.h"
+/* Error on alpha < 10.7 * 2^(-p) */
+static unsigned long *
+confrac (mpfr_t alpha, unsigned long *n, mp_prec_t prec)
+{
+  unsigned long *l, alloc, a;
+  mpz_t beta0, beta1, gamma0, gamma1, g0, g1;
+  mp_size_t n0;
+ alloc = 1;
+ l = malloc (alloc * sizeof (unsigned long));
+ *n = 0; /* number of stored elements */
+ mpz_init (beta0);
+ mpz_init (beta1);
+ mpz_init (gamma0);
+ mpz_init (gamma1);
+ mpz_init (g0);
+ mpz_init (g1);
+ mpfr_mul_2exp (alpha, alpha, prec, GMP_RNDN); /* err < 10.7 */
+ mpfr_get_z (beta1, alpha, GMP_RNDD);
+ mpz_sub_ui (gamma1, beta1, 10);
+ mpz_add_ui (beta1, beta1, 11);
+ mpz_set_ui (beta0, 1);
+ mpz_mul_2exp (beta0, beta0, prec);
+ mpz_set (gamma0, beta0);
+ /* beta0/beta1 < 1/alpha < gamma0/gamma1 */
+ while (1)
+   {
+     /* we must have gamma0 >= gamma1 */
+     n0 = mpz_sizeinbase (gamma0, 2);
+     n0 = (n0 >= mp_bits_per_limb) ? n0 - mp_bits_per_limb : 0;
+     mpz_tdiv_q_2exp (g0, gamma0, n0);
+     mpz_cdiv_q_2exp (g1, gamma1, n0);
+     /* we have g0 = floor(gamma0/2^n0) and g1 = ceil(gamma1/2^n0)
+        thus floor (g0/g1) <= floor(gamma0/gamma1) */
+     a = mpz_get_ui (g0) / mpz_get_ui (g1);
+     mpz_submul_ui (gamma0, gamma1, a);
+     /* if a was too small, then gamma0 >= gamma1 */
+     while (mpz_cmp (gamma0, gamma1) > 0)
+       {
+         mpz_sub (gamma0, gamma0, gamma1);
+         a ++;
+       }
+     mpz_submul_ui (beta0, beta1, a);
+     if (mpz_cmp_ui (beta0, 0) < 0 || mpz_cmp (beta0, beta1) >= 0)
+       break;
+     mpz_swap (gamma0, gamma1);
+     mpz_swap (beta0, beta1);
+          if (*n >= alloc)
+            {
+              alloc = 2 * alloc;
+              l = realloc (l, alloc * sizeof (unsigned long));
+            }
+          l[*n] = a;
+          (*n)++;
+      }
+    mpz_clear (beta0);
+    mpz_clear (beta1);
+    mpz_clear (gamma0);
+    mpz_clear (gamma1);
+    mpz_clear (g0);
+    mpz_clear (g1);
+    l = realloc (l, *n * sizeof (unsigned long));
+    return l;
+}
+static void
+compsin (mpfr_t s, mp_prec_t p)
+{
+  mpfr_t x, y, z;
+    mpfr_set_prec (s, p);
+    mpfr_inits2 (p, x, y, z, (void *) 0);
+    /* Note: sqrt(x+eps) - sqrt(x) < eps / (2 * sqrt(x)) */
+    mpfr_sqrt_ui (x, 17, GMP_RNDN); /* err < 2^(2-p) */
+    mpfr_mul_2ui (z, x, 1, GMP_RNDN); /* err < 2^(3-p) */
+    mpfr_ui_sub (y, 34, z, GMP_RNDN); /* err < (8+16) * 2^(-p) = 24 * 2^(-p) */
+    mpfr_add_ui (z, z, 34, GMP_RNDN); /* err < (8+32) * 2^(-p) = 40 * 2^(-p) */
+    mpfr_sqrt (y, y, GMP_RNDN); /* err < (2.4 + 4) * 2^(-p) = 6.4 * 2^(-p) */
+    mpfr_sqrt (z, z, GMP_RNDN); /* err < (3.1 + 4) * 2^(-p) = 7.1 * 2^(-p) */
+    mpfr_mul_2ui (z, z, 3, GMP_RNDN); /* err < 56.8 * 2^(-p) */
+    mpfr_mul_ui (s, x, 6, GMP_RNDN); /* err < (24+16) * 2^(-p) = 40 * 2^(-p) */
+    mpfr_add_ui (s, s, 34, GMP_RNDN); /* err < (40+32) * 2^(-p) = 72 * 2^(-p) */
+    mpfr_sub (s, s, z, GMP_RNDN); /* err < (72 + 56.8) * 2^(-p) */
+    mpfr_sub_ui (z, x, 1, GMP_RNDN); /* err < 2^(2-p) */
+    mpfr_mul (z, z, y, GMP_RNDN); /* err < 48.3 * 2^(-p) */
+    mpfr_add (s, s, z, GMP_RNDN); /* err < (128.8 + 48.3 + 16) * 2^(-p) */
+    mpfr_mul_2ui (s, s, 1, GMP_RNDN); /* err < 387 * 2^(-p) */
+    mpfr_sqrt (s, s, GMP_RNDN); /* err < (28.8 + 4) * 2^(-p) = 32.8 * 2^(-p) */
+    mpfr_add (x, x, y, GMP_RNDN); /* err < 18.4 * 2^(-p) */
+    mpfr_add (s, s, x, GMP_RNDN); /* err < 59.2 * 2^(-p) */
+    mpfr_sub_ui (s, s, 1, GMP_RNDN); /* err < 59.2 * 2^(-p) */
+    mpfr_div_2ui (s, s, 4, GMP_RNDN); /* err < 3.7 * 2^(-p) */
+    mpfr_sqr (s, s, GMP_RNDN); /* err < 7.5 * 2^(-p) */
+    mpfr_ui_sub (s, 1, s, GMP_RNDN); /* err < 7.5 * 2^(-p) */
+    mpfr_sqrt (s, s, GMP_RNDN); /* err < 10.7 * 2^(-p) */
+    mpfr_clears (x, y, z, (void *) 0);
+}
+int
+main (int argc, char *argv[])
+{
+    unsigned long N = atoi (argv[1]), n;
+    mp_prec_t p;
+    mpfr_t s;
+    mpz_t z1, z2;
+    int st, st1;
+    unsigned long *l;
+    fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+    st = cputime ();
+    /* initial estimate of the working precision */
+    p = (mp_prec_t) (3.45 * (double) N + 17.0);
+    fprintf (stderr, "Setting initial precision to %lu\n", p);
+    mpfr_init (s);
+    mpz_init (z1);
+    mpz_init (z2);
+    do
+      {
+          st1 = cputime ();
+          compsin (s, p);
+          fprintf (stderr, "Computing X took %dms\n", cputime () - st1);
+          l = confrac (s, &n, p);
+          fprintf (stderr, "found %lu partial quotients\n", n);
+          if (n >= N)
+            break;
+          else
+            {
+              p += p / 10;
+              fprintf (stderr, "Increasing precision to %lu\n", p);
+            }
+      }
+    while (1);
+    printf ("%lu\n", l[N - 1]);
+    mpfr_clear (s);
+    mpz_clear (z1);
+    mpz_clear (z2);
+    free (l);
+    fprintf (stderr, "Cputime: %dms\n", cputime () - st);
+    return 0;
+}
+
+
+Solution to Problem C21
+#include "many.h"
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), M;
+  int st, st0;
+  mpfr_t x, y, z, u;
+  mp_prec_t Q, p, q, newq;
+  char *lo;
+  mp_exp_t exp_lo;
+fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+st = cputime ();
+mpfr_init2 (x, 32);
+mpfr_init (y);
+mpfr_init (z);
+mpfr_init (u);
+M = N + 10;
+mpfr_set_d (x, LOG2_10, GMP_RNDU);
+mpfr_mul_ui (x, x, M, GMP_RNDU);
+Q = mpfr_get_ui (x, GMP_RNDU);
+fprintf (stderr, "Target precision is %lu\n", Q);
+/* initialization */
+mpfr_set_prec (x, 2);
+mpfr_set_d (x, 1.3, GMP_RNDN);
+q = 2;
+/* invariant: we have |x-rho| <= 2^(-q), it is true here since rho ~ 1.302 */
+while (1)
+  {
+    if (q < Q)
+      {
+        for (newq = Q; newq > 2 * q; newq = (newq + 1) / 2);
+        /* now newq <= 2 * q */
+      }
+    else
+      {
+        M += 10;
+        mpfr_set_d (x, LOG2_10, GMP_RNDU);
+        mpfr_mul_ui (x, x, M, GMP_RNDU);
+        Q = mpfr_get_ui (x, GMP_RNDU);
+        fprintf (stderr, "Target precision is %lu\n", Q);
+        newq = Q;
+      }
+    p = newq + 4;
+    /* start iteration */
+    mpfr_prec_round (x, p, GMP_RNDN); /* extend x to p bits */
+    mpfr_set_prec (y, p);
+    mpfr_set_prec (z, p);
+    mpfr_set_prec (u, p);
+    mpfr_sin_cos (y, z, x, GMP_RNDN);
+    mpfr_exp (z, z, GMP_RNDN); /* t */
+    mpfr_sub (u, x, z, GMP_RNDN);
+    mpfr_mul (y, y, z, GMP_RNDN); /* v */
+    mpfr_add_ui (y, y, 1, GMP_RNDN); /* w */
+    mpfr_div (y, u, y, GMP_RNDN);
+    mpfr_sub (x, x, y, GMP_RNDN);
+    /* try is precision is enough */
+    q = newq;
+    if (q >= Q)
+      {
+        st0 = cputime ();
+        lo = mpfr_get_str (NULL, &exp_lo, 10, M + 1, x, GMP_RNDN);
+        st0 = cputime () - st0;
+             if (can_round (lo + 1, N, M))
+               break;
+         }
+     }
+    lo ++; /* to skip the initial 2 */
+    lo[N] = ’\0’;
+    printf ("%s\n", lo);
+    mpfr_clear (x);
+    mpfr_clear (y);
+    mpfr_clear (z);
+    mpfr_clear (u);
+    fprintf (stderr, "Cputime: %dms (output %dms)\n", cputime () - st, st0);
+    return 0;
+}
+
+
+Solution to Problem C22
+#include "many.h"
+#include "crq.h"
+#define DEBUG
+/* On [0, 1], |f^{(100 n)}| <= 2^{BD[n]}
+ * THIS IS STILL A CONJECTURE */
+unsigned long BD[] = {
+    2, 451, 1071, 1760, 2494, 3261, 4055, 4871 };
+/* Bound the grows of f^{2n} between 100k and 100k + 100 */
+unsigned long growth[] = { 5, 7, 7, 8, 8, 8, 9, 9 };
+unsigned long bound_f2n (unsigned long n)
+{
+    unsigned long step, rem;
+    if ((n > 800) || (n < 2))
+        abort ();
+     step = n / 100;
+     rem = n % 100;
+     return BD[step] + rem * growth[step];
+}
+void sin3 (mpfr_t res, mpfr_t x, mp_prec_t rndm)
+{
+    mpfr_set_prec (res, mpfr_get_prec (res) + 10);
+    mpfr_sin (res, x, rndm);
+    mpfr_sin (res, res, rndm);
+    mpfr_sin (res, res, rndm);
+    mpfr_prec_round (res, mpfr_get_prec (res) - 10, GMP_RNDN);
+}
+int main (int argc, char *argv[])
+{
+    long total_time;
+    mpfr_t a, b, res, reslo, reshi, M, un;
+    mpfr_t matherror, evalerror, totalerror;
+    mp_prec_t p;
+    char *lo, *hi;
+    mp_exp_t exp_lo, exp_hi;
+   char *filename;
+   unsigned long m, n, wp, correct_bits;
+   unsigned long N = atoi (argv[1]);
+   fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+   total_time = cputime ();
+    mpfr_init (a);
+    mpfr_init (b);
+    mpfr_init (res);
+    mpfr_init (reshi);
+    mpfr_init (reslo);
+    mpfr_init (evalerror);
+    mpfr_init (matherror);
+    mpfr_init (totalerror);
+    mpfr_init (M);
+    mpfr_init (un);
+    mpfr_set_ui (a, 0, GMP_RNDN);
+    mpfr_set_ui (b, 1, GMP_RNDN);
+    mpfr_set_ui (un, 1, GMP_RNDN);
+    /* m, n, wp "opt" m = 133; n = 150; wp = 3490; */
+    n = atoi (argv[2]);
+    m = atoi (argv[3]);
+    p = (mp_prec_t) (LOG2_10 * (double) N + 10.0);
+    wp = p + 42;
+    /* p is the expected binary accuracy to reach to be able to get
+     * an accuracy of N decimal digits. wp is the binary working precision */
+    do {
+#ifdef DEBUG
+        fprintf (stderr, "Starting GL with n = %ld, m = %ld, wp = %ld\n", n,
+                 m, wp);
+#endif
+        mpfr_set_prec (res, wp);
+        /* Do we want to reuse a precomputed table ? */
+        if (argc >= 5) {
+            filename = argv[4];
+            fprintf (stderr, "Creating/reusing precomputed table %s\n",
+                     argv[4]);
+        } else
+            filename = NULL;
+        compose_gl (res, evalerror, a, b, m, n, sin3, un, wp, 0, filename);
+        mpfr_set_ui (M, 1, GMP_RNDN);
+        mpfr_mul_2si (M, M, bound_f2n (n), GMP_RNDU);
+        gl_error (matherror, a, b, m, n, M);
+        mpfr_add (totalerror, matherror, evalerror, GMP_RNDU);
+        correct_bits = mpfr_get_exp (res) - mpfr_get_exp (totalerror);
+#ifdef DEBUG
+        fprintf (stderr, "Correct bits = %ld, wanted %ld\n", correct_bits, p);
+        fprintf (stderr, "Exp res = %ld", mpfr_get_exp (res));
+        fprintf (stderr, " exp error = %ld\n", mpfr_get_exp (totalerror));
+        mpfr_dump (totalerror);
+#endif
+        if (correct_bits >= p) {
+            mpfr_set_prec (reslo, wp);
+            mpfr_set_prec (reshi, wp);
+            mpfr_sub (reslo, res, totalerror, GMP_RNDD);
+            mpfr_add (reshi, res, totalerror, GMP_RNDU);
+            lo = mpfr_get_str (NULL, &exp_lo, 10, N, reslo, GMP_RNDZ);
+             hi = mpfr_get_str (NULL, &exp_hi, 10, N, reshi, GMP_RNDZ);
+             if ((exp_lo == exp_hi) && (strcmp (lo, hi) == 0))
+                 break;
+             else { /* p insufficient */
+                 p += p / 10;
+                 wp += wp / 10;
+             }
+         } else {
+             if (mpfr_cmp (evalerror, matherror) > 0)
+                 wp += wp / 10;
+             else
+                 n += n / 10;
+         }
+     } while (42 == 42);
+     printf ("%s\n", lo);
+     total_time = cputime () - total_time;
+     fprintf (stdout, "Cputime: %dms\n", total_time);
+     return 0;
+}
+
+
+Solution to Problem C23
+#define USE_MPFI
+#include "many.h"
+#define THRES_EXP (1 << 25)
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]), k, ok, flag = 0;
+  mp_prec_t p;
+  char *lo, *hi;
+  mp_exp_t exp_lo, exp_hi;
+  mpfi_t fib0, fib1, fibtmp;
+  mpfi_t num, den, renorm;
+  int st;
+    fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+    st = cputime ();
+    /* initial estimate of the working precision */
+    p = (argc > 2 ? atoi(argv[2]) :
+         (N <= 10000000 ? 100 : 10000));
+    fprintf (stderr, "Setting initial precision to %lu\n", p);
+    mpfi_init2(fib0, p);
+    mpfi_init2(fib1, p);
+    mpfi_init2(fibtmp, p);
+    mpfi_init2(den, p);
+    mpfi_init2(num, p);
+    do
+      {
+          mpfi_set_ui(fib0, 1);
+          mpfi_set_ui(fib1, 1);
+          mpfi_set_ui(den, 1);
+          for (k = 3; k <= N-4; k++)
+ {
+     mpfi_add(fibtmp, fib0, fib1);
+     mpfi_mul(den, den, fibtmp);
+     if (RIGHT(den)->_mpfr_exp > THRES_EXP)
+       {
+         if (flag)
+           mpfi_div(den, den, renorm);
+         else
+           {
+             flag = 1;
+             mpfi_init2(renorm, p);
+             mpfi_set_ui(renorm, 10);
+             mpfi_log(renorm, renorm);
+             mpfi_mul_ui(renorm, renorm,
+                         (unsigned long)(THRES_EXP *
+                                         0.30102999566398119521373889));
+             mpfi_exp(renorm, renorm);
+             mpfi_div(den, den, renorm);
+           }
+       }
+     mpfi_swap(fib0, fib1);
+     mpfi_swap(fib1, fibtmp);
+ }
+mpfi_add(fibtmp, fib0, fib1); /* F_(N-3) */
+mpfi_swap(fib0, fib1);
+mpfi_swap(fib1, fibtmp);
+mpfi_add(fibtmp, fib0, fib1); /* F_(N-2) */
+mpfi_swap(fib0, fib1);
+mpfi_swap(fib1, fibtmp);
+mpfi_ui_div(num, 1, den);
+for (k = N - 1; k <= 2*N - 6; k++)
+  {
+    mpfi_add(fibtmp, fib0, fib1); /* F_k */
+    mpfi_mul(num, num, fibtmp);
+    /* If exponent grows too large, renormalize */
+    if (RIGHT(num)->_mpfr_exp > THRES_EXP)
+      {
+        if (flag)
+          mpfi_div(num, num, renorm);
+        else
+          {
+            flag = 1;
+            mpfi_init2(renorm, p);
+            mpfi_set_ui(renorm, 10);
+            mpfi_log(renorm, renorm);
+            mpfi_mul_ui(renorm, renorm,
+                        (unsigned long)(THRES_EXP *
+                                        0.30102999566398119521373889));
+            mpfi_exp(renorm, renorm);
+            mpfi_div(num, num, renorm);
+          }
+      }
+    mpfi_swap(fib0, fib1);
+    mpfi_swap(fib1, fibtmp);
+  }
+       mpfi_mul(num, num, num);
+       mpfi_div_ui(num, num, 2);
+       mpfi_add(fibtmp, fib0, fib1); /* F_{2N-5} */
+       mpfi_swap(fib0, fib1);
+       mpfi_swap(fib1, fibtmp);
+       mpfi_mul(num, num, fib1);
+       mpfi_add(fibtmp, fib0, fib1); /* F_{2N-4} */
+       mpfi_swap(fib0, fib1);
+       mpfi_swap(fib1, fibtmp);
+       mpfi_mul(num, num, fib1); mpfi_mul(num, num, fib1);
+       mpfi_add(fibtmp, fib0, fib1); /* F_{2N-3} */
+       mpfi_mul(num, num, fibtmp);
+       mpfi_swap(fib0, fib1);
+       mpfi_swap(fib1, fibtmp);
+       mpfi_add(fibtmp, fib0, fib1); /* F_{2N-2} */
+       mpfi_mul(num, num, fibtmp);
+       lo = mpfr_get_str (NULL, &exp_lo, 10, 10, LEFT(num), GMP_RNDZ);
+       hi = mpfr_get_str (NULL, &exp_hi, 10, 10, RIGHT(num), GMP_RNDZ);
+       ok = exp_lo == exp_hi && strcmp (lo, hi) == 0;
+       if (ok)
+         break;
+       else
+         {
+           p = p+p/10;
+           fprintf(stderr, "Increasing precision to %d.\n", p);
+           mpfi_set_prec(num, p);
+           mpfi_set_prec(den, p);
+           mpfi_set_prec(fib0, p);
+           mpfi_set_prec(fib1, p);
+           mpfi_set_prec(fibtmp, p);
+         }
+      }
+    while (1);
+    mpfi_clear(num); mpfi_clear(den); mpfi_clear(fibtmp);
+    mpfi_clear(fib0); mpfi_clear(fib1);
+    printf ("%s\n", lo);
+    fprintf (stderr, "Cputime: %dms\n", cputime () - st);
+    return 0;
+}
+
+
+Solution to Problem C24
+#define USE_MPFI
+#include "many.h"
+#include "gauss.h"
+/* row and column of wanted element of the inverse
+   (one less than in original problem, since indices start at 0, not 1)
+*/
+#define ROW(N) (N-1)-1
+#define COL(N) (N)-1
+/*
+N      10 20 50 100 200 500 1000
+pmin   40 39 42 43 42 46      46
+*/
+int
+main (int argc, char *argv[])
+{
+  unsigned long N = atoi (argv[1]);
+  mp_prec_t p;
+  char *lo, *hi;
+  mp_exp_t exp_lo, exp_hi;
+  mpfi_t **A, *b;
+  unsigned long i, j;
+  int st, ok;
+  mpz_t fib;
+ fprintf (stderr, "Using GMP %s and MPFR %s\n", gmp_version, mpfr_version);
+ st = cputime ();
+ mpz_init (fib);
+ /* initial estimate of the working precision */
+ p = (mp_prec_t) (argc > 2) ? atoi (argv[2]) : 46;
+ fprintf (stderr, "Setting initial precision to %lu\n", p);
+ A = malloc (N * sizeof (mpfi_t*));
+ b = malloc (N * sizeof (mpfi_t));
+ for (i = 0; i < N; i++)
+   {
+     mpfi_init2 (b[i], p);
+     A[i] = malloc (N * sizeof (mpfi_t));
+     for (j = 0; j < N; j++)
+       mpfi_init2 (A[i][j], p);
+   }
+ do
+   {
+       /* A[i][j] = 1/fib(i+j-1) + delta(i,g) */
+       for (i = 0; i < N; i++)
+         for (j = 0; j < N; j++)
+           {
+             mpz_fib_ui (fib, i + j + 1);
+             mpfi_set_z (A[i][j], fib);
+             mpfi_ui_div (A[i][j], 1, A[i][j]);
+             if (i == j)
+                 mpfi_add_ui (A[i][j], A[i][j], 1);
+           }
+       for (i = 0; i < N; i++)
+         mpfi_set_ui (b[i], (i == COL(N)) ? 1 : 0);
+       ok = gauss (A, b, N) == 0;
+       if (ok)
+         {
+           lo = mpfr_get_str (NULL, &exp_lo, 10, 10, LEFT(b[ROW(N)]), GMP_RNDZ);
+           hi = mpfr_get_str (NULL, &exp_hi, 10, 10, RIGHT(b[ROW(N)]), GMP_RNDZ);
+           ok = exp_lo == exp_hi && strcmp (lo, hi) == 0;
+         }
+       if (ok)
+         break;
+       else
+         {
+           p += p / 10;
+           fprintf (stderr, "Increasing precision to %lu\n", p);
+           for (i = 0; i < N; i++)
+             {
+               mpfi_set_prec (b[i], p);
+               for (j = 0; j < N; j++)
+                 mpfi_set_prec (A[i][j], p);
+             }
+          }
+      }
+    while (1);
+    for (i = 0; i < N; i++)
+      {
+        mpfi_clear (b[i]);
+        for (j = 0; j < N; j++)
+          mpfi_clear (A[i][j]);
+        free (A[i]);
+      }
+    free (b);
+    free (A);
+    printf ("%s\n", lo);
+    fprintf (stderr, "Cputime: %dms\n", cputime () - st);
+    return 0;
+}
