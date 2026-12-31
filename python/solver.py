@@ -1,4 +1,5 @@
 """Print one Many Digits answer using mpmath: solver.py C01..C24 SIZE [--printed for C14] [--iterations COUNT]."""
+import math
 import sys
 
 from mpmath import mp, mpf
@@ -6,6 +7,18 @@ from mpmath.libmp import MPZ
 
 USAGE = """Usage: solver.py C01..C24 SIZE [--printed for C14] [--iterations COUNT]
 SIZE and COUNT are 1..10000000. SIZE is at least 4 for C23 and 2 for C24."""
+
+# Extra digits computed to show that the printed ones are settled.
+GUARD = 10
+
+
+def settle(digits):
+    """Drop the guard digits, and say whether the rest are settled.
+
+    They are unless the guard digits are all 0 or all 9, where a small error could carry
+    into the printed digits. The last two are ignored because rounding errors may
+    already have changed them."""
+    return digits[:-GUARD], digits[-GUARD:-2] not in ("0" * (GUARD - 2), "9" * (GUARD - 2))
 
 
 def fraction_digits(x, n):
@@ -98,7 +111,32 @@ def matrix_entry(n):
     return (row[n] - row[n - 1] * last) / row[n - 2]
 
 
+def partial_quotient(x, n):
+    """The nth partial quotient of x, and whether the precision was enough.
+
+    An error in x grows with the square of the convergent's denominator q. Continue two
+    quotients past the answer: a misread quotient makes one of the next two enormous,
+    which fails the check."""
+    answer, ratio, growth = None, math.inf, 0
+    for k in range(1, n + 3):
+        if not x:
+            return answer, False
+        x = 1 / x
+        quotient = int(x)
+        if quotient >= 2**60:
+            return answer, False
+        ratio = quotient + 1 / ratio
+        growth += 2 * math.log2(ratio)
+        if growth + 48 > mp.prec:
+            return answer, False
+        if k == n:
+            answer = str(quotient)
+        x -= quotient
+    return answer, True
+
+
 def solve(problem, n):
+    """Return the digits and whether they are settled at this precision."""
     one = mpf(1)
     match problem:
         case 1:
@@ -138,7 +176,7 @@ def solve(problem, n):
             x = one
             for k in range(n, 0, -1):
                 x = (x * k**3 / (2 * k + 1)**3 + (21 * k - 8)) / 8
-            return leading_digits(mp.pi**2 / 6 - x, n)
+            return settle(leading_digits(mp.pi**2 / 6 - x, n + GUARD))
         case 17:
             a, b = mp.pi**2 / 6, mp.zeta(3)
             x = 4 * a * b - 4 * a - 2 * b + 2 * mp.zeta(5)
@@ -150,12 +188,7 @@ def solve(problem, n):
                 x += mpf(7)**-(k**3 + 1)
                 k += 1
         case 20:
-            x = mp.sin(2 * mp.pi / 17)
-            for _ in range(n):
-                x = 1 / x
-                quotient = int(x)
-                x -= quotient
-            return str(quotient)
+            return partial_quotient(mp.sin(2 * mp.pi / 17), n)
         case 21:
             x, bits = one, 1
             while bits < 8 * mp.prec:
@@ -166,8 +199,8 @@ def solve(problem, n):
         case 22:
             x = integral()
         case 24:
-            return leading_digits(matrix_entry(n), 10)
-    return fraction_digits(x, n)
+            return settle(leading_digits(matrix_entry(n), 10 + GUARD))
+    return settle(fraction_digits(x, n + GUARD))
 
 
 def answer(problem, n, printed):
@@ -177,14 +210,23 @@ def answer(problem, n, printed):
         return recurrence(n, printed)
     if problem == 23:
         return fibonomial(n)
-    extra = {4: 220, 7: 1700, 9: 320, 13: 2 * n, 16: 7 * n, 20: 7 * n}
-    # The C24 matrix is well conditioned, so its ten digits need few bits at any size.
-    mp.prec = 100 if problem == 24 else 4 * n + 80 + extra.get(problem, 0)
+    if problem == 24:
+        mp.prec = 100  # ten digits of a well-conditioned system, at any dimension
+    elif problem == 20:
+        mp.prec = (n * 345 + 99) // 100 + 100
+    else:
+        # Each decimal digit takes log2(10) < 3.322 bits. The rest covers the guard digits,
+        # rounding errors, and integer parts or cancellation in some problems.
+        extra = {4: 220, 7: 1700, 9: 320, 13: 2 * n, 16: 6 * n}
+        mp.prec = (n * 3322 + 999) // 1000 + 64 + extra.get(problem, 0)
     previous = None
-    while (result := solve(problem, n)) != previous:
+    while True:
+        result, settled = solve(problem, n)
+        # Agreement settles an answer that really does continue in 0s or 9s.
+        if settled or (result and result == previous):
+            return result
         previous = result
         mp.prec += mp.prec // 4 + 32
-    return result
 
 
 def whole_number(s):

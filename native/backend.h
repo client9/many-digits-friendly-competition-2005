@@ -77,6 +77,8 @@ static V shift(V a,long e){V z=slot();assign(z,a);bf_mul_2exp(z,e,bits,FLAGS);re
 static V magnitude(V a){V z=slot();assign(z,a);z->sign=0;return z;}
 static V integral_part(V a){V z=slot();assign(z,a);bf_rint(z,BF_RNDD);return z;}
 static V rounded(V a){V z=slot();assign(z,a);bf_round(z,bits,FLAGS);return z;}
+static int is_zero(V a){return bf_is_zero(a);}
+static double approximate(V a){double d;bf_get_float64(a,&d,BF_RNDN);return d;}
 static char *integer_string(V a){size_t len;return bf_ftoa(&len,integral_part(a),10,0,BF_FTOA_FORMAT_FRAC|BF_RNDZ);}
 static V integer_power(V x,unsigned long n){V z=slot();bf_pow(z,x,num(n),bits,FLAGS);return z;}
 #else
@@ -89,6 +91,8 @@ static V shift(V a,long e){V z=slot();*z=scale_float(*a,e);return z;}
 static V magnitude(V a){V z=slot();*z=abs(*a);return z;}
 static V integral_part(V a){V z=slot();*z=cl_float(floor1(*a),fmt());return z;}
 static V rounded(V a){V z=slot();*z=cl_float(*a,fmt());return z;}
+static int is_zero(V a){return zerop(*a);}
+static double approximate(V a){return double_approx(*a);}
 static char *integer_string(V a){std::ostringstream out;out<<floor1(*a);return strdup(out.str().c_str());}
 static V integer_power(V x,unsigned long n){V z=slot();*z=cl_float(expt(*x,cl_I(n)),fmt());return z;}
 UNARY(asinh_value,asinh) UNARY(atanh_value,atanh) UNARY(tanh_value,tanh)

@@ -9,7 +9,26 @@ static long exponent2(V x){
     return x->expn;
 #endif
 }
+/* Whether the last answer is certain. Arb returns NULL instead when it is not. */
+static int settled;
+/* Extra digits computed to show that the printed ones are settled. */
+#ifdef USE_ARB
+enum {GUARD=0};
+#else
+enum {GUARD=10};
+#endif
+/* Drop the guard digits. The answer is settled unless they are all 0 or all 9,
+   where a small error could carry into the printed digits. The last two are
+   ignored because rounding errors may already have changed them. */
+static void settle(char *s,unsigned long n){
+    if(GUARD){
+        size_t guard=GUARD-2;
+        settled=strspn(s+n,"0")<guard&&strspn(s+n,"9")<guard;
+    }
+    s[n]=0;
+}
 static char *digits(V x,unsigned long n,int significant){
+    n+=GUARD;
     x=magnitude(x);
     long scale=(long)n;
     if(significant) {
@@ -27,7 +46,7 @@ static char *digits(V x,unsigned long n,int significant){
     if(significant && len>=n)memcpy(result,s,n);
     else if(len>=n)memcpy(result,s+len-n,n);
     else {memset(result,'0',n-len);memcpy(result+n-len,s,len);}
-    result[n]=0;free(s);return result;
+    result[n]=0;free(s);settle(result,n-GUARD);return result;
 }
 static char *repeat_digit(char digit,unsigned long n){
     char *s=(char*)malloc(n+1);if(!s)fatal("out of memory");
@@ -188,7 +207,9 @@ static char *solve(int id,unsigned long n,int printed){
            not an integer, so the digits of 6-d are the nines' complement. */
         unsigned long k=(printed?n:100*n)+2;
         V a=integer_power(num(3),k),b=integer_power(num(5),k),c=integer_power(num(6),k);
-        char *s=digits(quot(add(b,mul(num(3),a)),add(add(a,b),c)),n,0);
+        V d=quot(add(b,mul(num(3),a)),add(add(a,b),c));
+        if(exponent2(d)<-4*(long)n)return repeat_digit('9',n); /* 0<d<10^-n */
+        char *s=digits(d,n,0);
         if(s)for(unsigned long i=0;i<n;i++)s[i]='0'+'9'-s[i];
         return s;
     }
@@ -205,15 +226,31 @@ static char *solve(int id,unsigned long n,int printed){
         arb_add_error_2exp_si(x,-bits);
 #endif
         break;
-    case 20:x=sine(quot(shift(pi_value(),1),num(17)));mark=used;
-        for(unsigned long k=1;k<=n;k++){
+    case 20:{x=sine(quot(shift(pi_value(),1),num(17)));mark=used;
+#ifdef USE_ARB
+        for(unsigned long k=1;;k++){
             V inv=quot(num(1),x);if(k==n)return integer_string(inv);
             V a=integral_part(inv);
-#ifdef USE_ARB
             if(!arb_is_exact(a))return NULL;
-#endif
             assign(x,sub(inv,a));used=mark;
-        }break;
+        }
+#else
+        /* An error in x grows with the square of the convergent's denominator q.
+           Continue two quotients past the answer: a misread quotient makes one of
+           the next two enormous, which fails the check. */
+        char *result=NULL;double ratio=INFINITY,growth=0;
+        for(unsigned long k=1;k<=n+2;k++){
+            if(is_zero(x)){settled=0;return result;}
+            V inv=quot(num(1),x),a=integral_part(inv);
+            if(exponent2(a)<60){ratio=approximate(a)+1/ratio;growth+=2*log2(ratio);}
+            else growth=INFINITY;
+            if(growth+48>bits){settled=0;return result;}
+            if(k==n)result=integer_string(a);
+            assign(x,sub(inv,a));used=mark;
+        }
+        return result;
+#endif
+    }
     case 21:x=num(1);mark=used;
         for(long k=1;k<bits*8;k*=2){
             V y=exp_value(cosine(x));assign(x,sub(x,quot(sub(x,y),add(num(1),mul(y,sine(x))))));used=mark;
@@ -241,15 +278,16 @@ static char *answer(int id,unsigned long n,int printed){
     /* C23 and C24 print ten digits whatever the dimension. The C24 matrix
        is well conditioned (eigenvalues about 0.70 to 3.12 for n up to 300),
        so elimination loses only a few bits. */
-    bits=id>=23?100:4*n+80+(id==4?220:id==7?1700:id==9?320:id==13?2*n:(id==16||id==20)?7*n:0);
+    /* Each decimal digit takes log2(10)<3.322 bits. The rest covers the guard
+       digits, rounding errors, and integer parts or cancellation in some problems. */
+    bits=id>=23?100:id==20?(n*345+99)/100+100:
+        (n*3322+999)/1000+64+(id==4?220:id==7?1700:id==9?320:id==13?2*n:id==16?6*n:0);
     char *last=NULL;
     for(;;){
-        used=0;char *s=solve(id,n,printed);
-#ifdef USE_ARB
-        if(s)return s;
-#else
-        if(s&&(id==10||(last&&!strcmp(last,s)))){free(last);return s;}
-#endif
+        used=0;settled=1;char *s=solve(id,n,printed);
+        /* Agreement settles an answer that really does continue in 0s or 9s,
+           such as the exact integers in small C23 cases. */
+        if(s&&(settled||(last&&!strcmp(last,s)))){free(last);return s;}
         free(last);last=s;bits+=bits/4+32;
     }
 }

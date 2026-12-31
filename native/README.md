@@ -24,9 +24,10 @@ Invalid arguments exit with status 2.
 
 Arb tracks a rigorous error bound through each calculation. The program
 raises the precision until that bound determines every printed digit.
-CLN and libbf have no error bounds, so those builds repeat the calculation
-at higher precision until two results agree. That is a strong numerical
-check, not a proof.
+CLN and libbf have no error bounds, so those builds calculate 10 guard digits
+and retry at higher precision if the first eight are all 0 or all 9, like the
+MPFR programs. C20 has no guard digits, so it tracks how much precision the
+continued fraction has used. These are numerical safeguards, not a proof.
 
 `make test` compares each backend with Table 1, with exact rational arithmetic
 for C13, C14, C23, and C24, and with the other two backends.

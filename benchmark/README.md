@@ -9,18 +9,19 @@ without gmpy2. All answers agree.
 
 Geometric mean of time divided by MPFR's; lower is better. "One answer" is a complete
 command-line run, including startup. "Each further answer" is the cost of repeating the
-calculation in a running program.
+calculation in a running program. The last column covers only the 11 problems that mostly
+call library functions such as `exp` and `sin` (C01–C09, C11, C12).
 
-| Implementation | Startup | One answer, medium | One answer, large | Each further answer, medium | Each further answer, large |
-|---|---:|---:|---:|---:|---:|
-| MPFR | 2.5 ms | 1.00× | 1.00× | 1.00× | 1.00× |
-| Arb | 3.4 ms | 1.30× | 1.44× | 0.86× | 1.05× |
-| mpmath + gmpy2 | 47.9 ms | 15.35× | 12.33× | 5.71× | 7.08× |
-| Malachite | 2.2 ms | 1.95× | 5.57× | 9.63× | 13.01× |
-| CLN | 2.7 ms | 2.10× | 6.25× | 10.60× | 15.34× |
-| libbf | 2.0 ms | 4.26× | 14.84× | 28.02× | 34.66× |
-| mpmath, pure Python | 31.6 ms | 15.04× | 32.52× | 37.56× | 66.48× |
-| Dashu | 2.2 ms | 4.26× | 24.23× | 32.06× | 78.51× |
+| Implementation | Startup | One answer, medium | One answer, large | Each further answer, medium | Each further answer, large | Further, large, functions only |
+|---|---:|---:|---:|---:|---:|---:|
+| Arb | 3.5 ms | 1.26× | 1.20× | 0.64× | 0.73× | 0.42× |
+| MPFR | 2.5 ms | 1.00× | 1.00× | 1.00× | 1.00× | 1.00× |
+| mpmath + gmpy2 | 48.7 ms | 14.74× | 8.98× | 2.06× | 2.35× | 0.93× |
+| Malachite | 2.2 ms | 1.16× | 2.09× | 3.06× | 4.17× | 1.72× |
+| CLN | 2.8 ms | 1.27× | 2.24× | 3.13× | 4.24× | 2.61× |
+| libbf | 2.1 ms | 1.97× | 5.34× | 8.33× | 10.64× | 11.09× |
+| mpmath, pure Python | 32.1 ms | 11.56× | 14.06× | 11.77× | 20.94× | 12.21× |
+| Dashu | 2.3 ms | 2.00× | 7.50× | 9.17× | 20.99× | 29.01× |
 
 Measured on an Apple M5 with 8 runs per case. The means leave out C10, which only prints
 a constant. The further-answer means also leave out C17 and C18, which cached constants
@@ -28,20 +29,21 @@ make little more than a lookup in some libraries.
 
 Details: [per-problem timings](eight-way/results.md) · [samples](eight-way/samples.csv)
 
-At extra-large sizes, one answer averages 1.64× MPFR for
-[Arb](xlarge/results.md) ([samples](xlarge/samples.csv)) and 11.07× for
-[mpmath + gmpy2](mpmath-xlarge/results.md) ([samples](mpmath-xlarge/samples.csv)),
-measured in separate runs.
+At extra-large sizes, one answer averages 1.21× MPFR for Arb and 4.44× for
+mpmath + gmpy2, and each further answer 0.95× and 3.36×
+([timings](xlarge/results.md) · [samples](xlarge/samples.csv)).
 
 ## Interpreting the results
 
-- **mpmath:** startup is 89% of the gmpy2 version's one-answer time at medium size and
-  45% at large (57% and 9% for pure Python). Use the further-answer columns for a
-  long-running Python program. Calls from Python into GMP add little at these sizes.
+- **Arb and MPFR lead.** Arb is faster in a running program. MPFR starts faster, so it
+  wins for a single short answer.
+- **mpmath:** startup is 97% of the gmpy2 version's one-answer time at medium size and
+  74% at large (80% and 28% for pure Python). Use the further-answer columns for a
+  long-running Python program.
 - **Higher further-answer ratios:** startup makes up much of MPFR's own one-answer time,
-  which hides its lead. The other libraries do not slow down in a running program.
+  which hides its lead over most libraries. They do not slow down in a running program.
 - **Algorithms:** the MPFR programs use faster methods for C16, C20, and C21, so those
-  gaps are not purely about the libraries.
+  gaps are not purely about the libraries. The functions-only column avoids this.
 - **Dashu and libbf:** most of their time goes to transcendental functions, not basic
   arithmetic, as this one-off in-process check at 10,000 digits shows:
 
@@ -88,6 +90,9 @@ installed Homebrew builds.
 
 - **Correctness:** the harness checks the 24 published size-10 answers, then requires
   every timed output to match across implementations.
+- **Precision:** the solvers calculate once at about the precision needed plus 10 guard
+  digits, and retry only if those are nearly all 0s or 9s. Arb retries if its error bound
+  does not settle every digit.
 - **Order:** cases run one at a time in a fixed shuffled order. Within each case, every
   implementation takes each position, and follows each other one, equally often.
 - **One answer:** wall time from process launch to exit, including precision retries and
