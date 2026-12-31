@@ -3,11 +3,11 @@
 Solvers for problems C01–C24 from section A.7 of
 [the competition report](Many-Digits-Competition-Abstract.pdf):
 
-- [mpfr](mpfr/): C with MPFR, a runnable port of the report's
+- [mpfr](mpfr/): C with MPFR, tuned for each problem; a port of the report's
   [original listings](mpfr/appendix-a7.txt)
 - [malachite](malachite/README.md): Rust with Malachite
 - [dashu](dashu/README.md): Rust with Dashu
-- [native](native/README.md): one C/C++ source built against Arb (FLINT), CLN, and libbf
+- [native](native/README.md): one C/C++ source built against Arb (FLINT), CLN, libbf, and MPFR
 - [python](python/README.md): Python with mpmath, with or without gmpy2
 
 The [benchmark](benchmark/README.md) compares them all.

@@ -1,49 +1,58 @@
 # Many Digits CLI benchmark
 
-Eight implementations solve C01–C24 at two sizes, large and medium (a quarter of large):
-MPFR, Rust with [Malachite](../malachite/) and [Dashu](../dashu/), the
-[native](../native/) solvers (Arb, CLN, libbf), and [Python/mpmath](../python/) with and
-without gmpy2. All answers agree.
+Eight configurations solve C01–C24 with the same methods where their libraries allow, at
+two sizes, large and medium (a quarter of large): the [native](../native/) solvers (MPFR,
+Arb, CLN, libbf), Rust with [Malachite](../malachite/) and [Dashu](../dashu/), and
+[Python/mpmath](../python/) with and without gmpy2. "MPFR (tuned)" is the port of the
+[competition programs](../mpfr/), which use faster methods on some problems. All answers
+agree.
 
 ## Results
 
-Geometric mean of time divided by MPFR's; lower is better. "One answer" is a complete
+Geometric mean of time divided by plain MPFR's; lower is better. "One answer" is a complete
 command-line run, including startup. "Each further answer" is the cost of repeating the
 calculation in a running program. The last column covers only the 11 problems that mostly
 call library functions such as `exp` and `sin` (C01–C09, C11, C12).
 
 | Implementation | Startup | One answer, medium | One answer, large | Each further answer, medium | Each further answer, large | Further, large, functions only |
 |---|---:|---:|---:|---:|---:|---:|
-| Arb | 3.5 ms | 1.26× | 1.20× | 0.64× | 0.73× | 0.42× |
+| Arb | 3.6 ms | 1.25× | 0.94× | 0.47× | 0.48× | 0.43× |
+| MPFR (tuned) | 2.5 ms | 0.98× | 0.78× | 0.73× | 0.66× | 1.03× |
 | MPFR | 2.5 ms | 1.00× | 1.00× | 1.00× | 1.00× | 1.00× |
-| mpmath + gmpy2 | 48.7 ms | 14.74× | 8.98× | 2.06× | 2.35× | 0.93× |
-| Malachite | 2.2 ms | 1.16× | 2.09× | 3.06× | 4.17× | 1.72× |
-| CLN | 2.8 ms | 1.27× | 2.24× | 3.13× | 4.24× | 2.61× |
-| libbf | 2.1 ms | 1.97× | 5.34× | 8.33× | 10.64× | 11.09× |
-| mpmath, pure Python | 32.1 ms | 11.56× | 14.06× | 11.77× | 20.94× | 12.21× |
-| Dashu | 2.3 ms | 2.00× | 7.50× | 9.17× | 20.99× | 29.01× |
+| mpmath + gmpy2 | 49.3 ms | 14.70× | 7.28× | 1.61× | 1.44× | 0.97× |
+| Malachite | 2.3 ms | 1.14× | 1.58× | 1.80× | 1.86× | 1.62× |
+| CLN | 2.7 ms | 1.26× | 1.77× | 2.29× | 2.80× | 2.70× |
+| libbf | 2.1 ms | 1.97× | 4.24× | 6.06× | 7.00× | 11.51× |
+| Dashu | 2.3 ms | 1.98× | 5.74× | 5.75× | 10.09× | 30.08× |
+| mpmath, pure Python | 32.6 ms | 11.67× | 11.98× | 8.14× | 11.60× | 12.67× |
 
-Measured on an Apple M5 with 8 runs per case. The means leave out C10, which only prints
+Measured on an Apple M5 with 18 runs per case. The means leave out C10, which only prints
 a constant. The further-answer means also leave out C17 and C18, which cached constants
 make little more than a lookup in some libraries.
 
-Details: [per-problem timings](eight-way/results.md) · [samples](eight-way/samples.csv)
+Details: [per-problem timings](results/results.md) · [samples](results/samples.csv)
 
-At extra-large sizes, one answer averages 1.21× MPFR for Arb and 4.44× for
-mpmath + gmpy2, and each further answer 0.95× and 3.36×
-([timings](xlarge/results.md) · [samples](xlarge/samples.csv)).
+At extra-large sizes, each further answer averages 0.54× MPFR for Arb, 0.57× for
+MPFR (tuned), and 1.60× for mpmath + gmpy2
+([timings](results-xlarge/results.md) · [samples](results-xlarge/samples.csv)).
 
 ## Interpreting the results
 
-- **Arb and MPFR lead.** Arb is faster in a running program. MPFR starts faster, so it
-  wins for a single short answer.
-- **mpmath:** startup is 97% of the gmpy2 version's one-answer time at medium size and
-  74% at large (80% and 28% for pure Python). Use the further-answer columns for a
+- **Arb is fastest in a running program**, but not for a single short answer: see
+  [Why Arb is fast](#why-arb-is-fast).
+- **The functions-only column is the best guide to the libraries.** Tuned and plain MPFR
+  are nearly equal there, so tuning does not affect it.
+- **Tuning:** the MPFR (tuned) programs gain most on C16, C19, C20, and C21, by up to 41×
+  at the large size, and lose on a few others.
+- **Small numbers:** plain MPFR stores constants such as 3999 at full precision, while Arb,
+  libbf, Dashu, and mpmath store them compactly. That slows MPFR on problems with many
+  small factors, such as C13 and C16. MPFR users can avoid it with calls like `mpfr_mul_ui`.
+- **mpmath:** startup is 99% of the gmpy2 version's one-answer time at medium size and
+  72% at large (81% and 24% for pure Python). Use the further-answer columns for a
   long-running Python program.
-- **Higher further-answer ratios:** startup makes up much of MPFR's own one-answer time,
-  which hides its lead over most libraries. They do not slow down in a running program.
-- **Algorithms:** the MPFR programs use faster methods for C16, C20, and C21, so those
-  gaps are not purely about the libraries. The functions-only column avoids this.
+- **Missing functions:** Malachite, Dashu, and libbf have no zeta or digamma function, so
+  C15 and C17 use hand-written series there. CLN has zeta but not digamma. Dashu and libbf
+  also lack Catalan's constant (C18).
 - **Dashu and libbf:** most of their time goes to transcendental functions, not basic
   arithmetic, as this one-off in-process check at 10,000 digits shows:
 
@@ -58,6 +67,27 @@ mpmath + gmpy2, and each further answer 0.95× and 3.36×
 
 Dashu sums a series for `log` and `atan` with little argument reduction. The `log` input,
 √3 − 1, is an unfavorable case because Dashu doubles the working precision below one.
+
+### Why Arb is fast
+
+Arb's lead comes from its transcendental functions once their constants are cached. Its
+multiplication, division, and square root take about the same time as MPFR's. A one-off
+in-process check at 10,000 digits, using √2 as the input:
+
+| Operation | MPFR, first call | Arb, first call | MPFR, repeat | Arb, repeat |
+|---|---:|---:|---:|---:|
+| exp | 1.5 ms | 2.0 ms | 1.5 ms | 0.5 ms (0.33×) |
+| log | 2.6 ms | 2.1 ms | 1.0 ms | 0.6 ms (0.56×) |
+| sin | 2.8 ms | 2.2 ms | 2.3 ms | 0.6 ms (0.25×) |
+| atan | 3.0 ms | 2.4 ms | 2.5 ms | 0.7 ms (0.29×) |
+
+- **Cached constants:** above about 2,000 bits, Arb uses stored logarithms of small primes
+  and similar constants to shrink the input, so its series need fewer terms. The first call
+  must compute those constants, so Arb gains little there. This and its extra 1 ms of
+  startup are why it is close to MPFR in the one-answer columns.
+- **Digamma:** C15 is Arb's largest gain, at 0.07× MPFR's time.
+- **Very large sizes:** FLINT, the library containing Arb, has its own fast multiplication.
+  It took 0.75× MPFR's time at 100,000 digits and 0.61× at a million.
 
 ## Reproduce
 
@@ -74,7 +104,7 @@ done
 python3 -m venv python/.venv
 python/.venv/bin/pip install -r python/requirements.txt
 python3 benchmark/run.py --output benchmark/local-run
-python3 benchmark/run.py --output benchmark/local-xlarge --impls arb mpmath-gmpy2 --tiers xlarge
+python3 benchmark/run.py --output benchmark/local-xlarge --impls mpfr-tuned arb mpmath-gmpy2 --tiers xlarge
 ```
 
 The full run takes about half an hour and writes `results.md` and `samples.csv`. Use a
@@ -82,7 +112,7 @@ fresh output directory each time. On another CPU, change the `-mcpu` target. lib
 the Rust libraries are compiled from source; the other C and C++ libraries are the
 installed Homebrew builds.
 
-- `--impls` and `--problems` run a subset. MPFR is always included.
+- `--impls` and `--problems` run a subset. Plain MPFR is always included.
 - `--tiers xlarge` runs the extra-large sizes, practical for MPFR, Arb, and mpmath + gmpy2.
 - `--loop-ms 0` skips the further-answer timings.
 

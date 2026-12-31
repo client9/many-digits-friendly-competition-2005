@@ -1,11 +1,11 @@
-"""Check the Arb, CLN and libbf solvers against Table 1, exact arithmetic and each other."""
+"""Check the Arb, CLN, libbf and MPFR solvers against Table 1, exact arithmetic and each other."""
 from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 from pathlib import Path
 import subprocess
 
 HERE = Path(__file__).resolve().parent
-BACKENDS = ("arb", "cln", "libbf")
+BACKENDS = ("arb", "cln", "libbf", "mpfr")
 # Table 1, page 13. The command-line size for N=1 is 10.
 TABLE1 = """
 5645109298 9301913671 9094952410 0891129268 3313036085 1237676104

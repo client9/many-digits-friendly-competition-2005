@@ -19,8 +19,7 @@ Python version. Sizes, output, and C14's two index conventions follow the
 
 mpmath has no error bounds, so the solver calculates 10 guard digits and retries
 at higher precision if the first eight are all 0 or all 9, like the MPFR programs.
-C20 tracks how much precision the continued fraction has used instead. C14 and C23
-use exact integers.
+C20 tracks how much precision the continued fraction has used instead.
 Most problems call mpmath's own functions, including zeta, digamma, and
 Catalan's constant. C16, C20, and C21 use the same simple methods as the
 [native](../native/README.md) solvers.

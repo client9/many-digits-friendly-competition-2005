@@ -5,6 +5,8 @@ static long exponent2(V x){
     return arf_abs_bound_lt_2exp_si(arb_midref(x));
 #elif defined(USE_CLN)
     return float_exponent(*x);
+#elif defined(USE_MPFR)
+    return mpfr_zero_p(x)?-(1L<<62):mpfr_get_exp(x);
 #else
     return x->expn;
 #endif
@@ -61,6 +63,8 @@ static V negated(V x){return sub(num(0),x);}
 static V zeta_value(unsigned long s){
 #ifdef USE_ARB
     V z=slot();arb_zeta_ui(z,s,bits);return z;
+#elif defined(USE_MPFR)
+    V z=slot();mpfr_zeta_ui(z,s,MPFR_RNDN);return z;
 #elif defined(USE_CLN)
     V z=slot();*z=zeta(s,fmt());return z;
 #else
@@ -79,6 +83,8 @@ static V zeta_value(unsigned long s){
 static V catalan_value(void){
 #ifdef USE_ARB
     V z=slot();arb_const_catalan(z,bits);return z;
+#elif defined(USE_MPFR)
+    V z=slot();mpfr_const_catalan(z,MPFR_RNDN);return z;
 #elif defined(USE_CLN)
     V z=slot();*z=catalanconst(fmt());return z;
 #else
@@ -95,6 +101,8 @@ static V harmonic_range(unsigned long m){
     unsigned long end=m*m+1;
 #ifdef USE_ARB
     V a=num(m),b=num(end);arb_digamma(a,a,bits);arb_digamma(b,b,bits);return sub(b,a);
+#elif defined(USE_MPFR)
+    V a=num(m),b=num(end);mpfr_digamma(a,a,MPFR_RNDN);mpfr_digamma(b,b,MPFR_RNDN);return sub(b,a);
 #else
     /* psi(end)-psi(m) via Euler-Maclaurin. Shift small arguments up
        so the least asymptotic term lies below working precision. */
@@ -309,6 +317,9 @@ int main(int argc,char **argv){
     while(--count)free(answer(id,n,printed));
     char *s=answer(id,n,printed);
     puts(s);free(s);release_pool();
+#ifdef USE_MPFR
+    mpfr_free_cache();
+#endif
 #ifdef USE_LIBBF
     bf_context_end(&context);
 #endif

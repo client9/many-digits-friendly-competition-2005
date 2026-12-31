@@ -9,6 +9,9 @@ static long bits;
 #ifdef USE_ARB
 #include <flint/arb.h>
 typedef arb_struct Number;
+#elif defined(USE_MPFR)
+#include <mpfr.h>
+typedef __mpfr_struct Number;
 #elif defined(USE_LIBBF)
 #include "libbf/libbf.h"
 typedef bf_t Number;
@@ -39,12 +42,17 @@ static V slot(void){
         pool[allocated]=(V)malloc(sizeof(Number));if(!pool[allocated])fatal("out of memory");
 #ifdef USE_ARB
         arb_init(pool[allocated]);
+#elif defined(USE_MPFR)
+        mpfr_init2(pool[allocated],bits);
 #else
         bf_init(&context,pool[allocated]);
 #endif
 #endif
         allocated++;
     }
+#ifdef USE_MPFR
+    if(mpfr_get_prec(pool[used])!=bits)mpfr_set_prec(pool[used],bits);
+#endif
     return pool[used++];
 }
 #ifdef USE_ARB
@@ -65,6 +73,27 @@ static char *integer_string(V a){
     fmpz_clear(v);return s;
 }
 static V integer_power(V x,unsigned long n){V z=slot();arb_pow_ui(z,x,n,bits);return z;}
+UNARY(asinh_value,asinh) UNARY(atanh_value,atanh) UNARY(tanh_value,tanh)
+#elif defined(USE_MPFR)
+/* Only the standard full-precision calls: no mpfr_mul_ui, mpfr_div_ui or
+   reduced-precision operands, so that the library faces the same work as the others. */
+#define BINARY(name,op) static V name(V a,V b){V z=slot();mpfr_##op(z,a,b,MPFR_RNDN);return z;}
+#define UNARY(name,op) static V name(V a){V z=slot();mpfr_##op(z,a,MPFR_RNDN);return z;}
+static V num(unsigned long x){V z=slot();mpfr_set_ui(z,x,MPFR_RNDN);return z;}
+static void assign(V z,V a){mpfr_set(z,a,MPFR_RNDN);}
+static V pi_value(void){V z=slot();mpfr_const_pi(z,MPFR_RNDN);return z;}
+static V shift(V a,long e){V z=slot();mpfr_mul_2si(z,a,e,MPFR_RNDN);return z;}
+static V magnitude(V a){V z=slot();mpfr_abs(z,a,MPFR_RNDN);return z;}
+static V integral_part(V a){V z=slot();mpfr_floor(z,a);return z;}
+static V rounded(V a){V z=slot();assign(z,a);return z;}
+static int is_zero(V a){return mpfr_zero_p(a)!=0;}
+static double approximate(V a){return mpfr_get_d(a,MPFR_RNDN);}
+static char *integer_string(V a){
+    mpz_t v;mpz_init(v);mpfr_get_z(v,a,MPFR_RNDD);
+    char *s=(char*)malloc(mpz_sizeinbase(v,10)+2);if(!s)fatal("out of memory");
+    mpz_get_str(s,10,v);mpz_clear(v);return s;
+}
+static V integer_power(V x,unsigned long n){V z=slot();mpfr_pow_ui(z,x,n,MPFR_RNDN);return z;}
 UNARY(asinh_value,asinh) UNARY(atanh_value,atanh) UNARY(tanh_value,tanh)
 #elif defined(USE_LIBBF)
 #define FLAGS (BF_RNDN | BF_FLAG_EXT_EXP)
@@ -118,6 +147,8 @@ static void release_pool(void){
 #else
 #ifdef USE_ARB
         arb_clear(pool[i]);
+#elif defined(USE_MPFR)
+        mpfr_clear(pool[i]);
 #else
         bf_delete(pool[i]);
 #endif

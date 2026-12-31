@@ -14,9 +14,8 @@ The suite uses [Dashu](https://github.com/cmpute/dashu) 0.6.5 for binary
 floating-point and arbitrary-precision integer arithmetic. It follows the
 same input and output conventions as the other suites, including C14’s two
 index conventions. C15 uses Euler–Maclaurin summation and C18 uses binary
-splitting of a central-binomial series for Catalan’s constant. C14 and C23
-use exact integers. The rest are checked with guard digits, as in the
-[Malachite version](../malachite/README.md).
+splitting of a central-binomial series for Catalan’s constant. Results
+are checked with guard digits, as in the [Malachite version](../malachite/README.md).
 
 See the [benchmark instructions](../benchmark/README.md) for CPU-targeted
 builds and the full comparison.

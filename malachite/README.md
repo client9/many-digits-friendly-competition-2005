@@ -18,12 +18,10 @@ C14 defaults to the appendix convention. C23 requires size 4 or larger and
 C24 requires size 2 or larger. Each successful invocation prints the answer
 on one line.
 
-The Rust implementations use Malachite integers, rationals, and binary
-floats. C15 evaluates the harmonic sum using derivatives of log gamma,
-C17 uses the Euler transform of the alternating zeta series, and C22
-integrates the composed sine series term by term. C14 and C23 use exact
-integers. Floating-point solvers calculate 10 guard digits and retry at higher
-precision if the first eight are all 0 or all 9, like the MPFR programs. C20
+The Rust implementations use Malachite integers and binary floats. C15
+evaluates the harmonic sum using derivatives of log gamma, C17 uses the Euler transform of the alternating zeta series, and C22
+integrates the composed sine series term by term. The solvers calculate 10
+guard digits and retry at higher precision if the first eight are all 0 or all 9, like the MPFR programs. C20
 tracks how much precision the continued fraction has used instead. Runtime
 varies considerably by problem, particularly for the series integration in C22
 and dense elimination in C24.

@@ -27,22 +27,17 @@ fn fraction(x: F, n: usize) -> String {
     };
     pad_digits(scaled % scale, n)
 }
-fn significant(x: F, n: usize) -> String {
-    let (m, e) = x.into_repr().into_parts();
-    let mut top = m.unsigned_abs();
-    let mut bottom = N::ONE;
-    if e < 0 {
-        bottom <<= e.unsigned_abs();
+// Scale by a power of ten estimated from the binary exponent.
+fn significant(x: F, n: usize, p: usize) -> String {
+    let exponent = x.repr().exponent() + x.repr().digits() as isize;
+    let shift = n as isize + 2 - (exponent as f64 * std::f64::consts::LOG10_2).floor() as isize;
+    let factor = power(number(10, p), shift.unsigned_abs(), p);
+    let scaled = if shift >= 0 {
+        x.abs() * factor
     } else {
-        top <<= e as usize;
-    }
-    let shift = n as isize + bottom.to_string().len() as isize - top.to_string().len() as isize;
-    if shift >= 0 {
-        top *= dec(shift as usize);
-    } else {
-        bottom *= dec(shift.unsigned_abs());
-    }
-    (top / bottom).to_string().chars().take(n).collect()
+        x.abs() / factor
+    };
+    floor(&scaled).to_string()[..n].to_string()
 }
 // Binary splitting for sum 1/((2k+1)^2 binomial(2k,k)).
 fn catalan(p: usize) -> F {
@@ -178,32 +173,22 @@ fn integral(p: usize) -> F {
             s + x / number((2 * i + 2) as usize, p)
         })
 }
-fn fibonacci(count: usize) -> Vec<N> {
-    let mut fib = vec![N::from(0u8), N::from(1u8)];
-    for i in 2..count {
+fn fibonomial(n: usize, p: usize) -> F {
+    let mut fib = vec![number(0, p), number(1, p)];
+    for i in 2..2 * n {
         fib.push(&fib[i - 1] + &fib[i - 2]);
     }
-    fib
-}
-// The C23 entry is an exact integer.
-fn fibonomial(n: usize) -> String {
-    let fib = fibonacci(2 * n);
     let product = |range: std::ops::RangeInclusive<usize>| {
-        range.map(|i| &fib[i]).fold(N::from(1u8), |a, b| a * b)
+        range.map(|i| &fib[i]).fold(number(1, p), |a, b| a * b)
     };
-    let top = product(n - 1..=2 * n - 6);
-    let bottom = if n == 4 {
-        N::from(1u8)
-    } else {
-        product(1..=n - 4)
-    };
-    let twice = (top / bottom).pow(2) * product(2 * n - 5..=2 * n - 2) * &fib[2 * n - 4];
-    // Half of this and five times this have the same digits.
-    let digits = (twice * N::from(5u8)).to_string();
-    format!("{digits:0<10}")[..10].to_string()
+    let ratio = product(n - 1..=2 * n - 6) / product(1..=n - 4);
+    (&ratio * &ratio * product(2 * n - 5..=2 * n - 2) * &fib[2 * n - 4]) >> 1isize
 }
 fn matrix(n: usize, p: usize) -> F {
-    let fib = fibonacci(2 * n);
+    let mut fib = vec![N::from(0u8), N::from(1u8)];
+    for i in 2..2 * n {
+        fib.push(&fib[i - 1] + &fib[i - 2]);
+    }
     let mut a: Vec<Vec<F>> = (0..n)
         .map(|i| {
             (0..=n)
@@ -268,14 +253,17 @@ fn solve(id: u8, n: usize, p: usize, printed: bool) -> (String, bool) {
             x
         }
         14 => {
+            // Truncate d = 6 - a_k = (5^k + 3*3^k) / (6^k + 5^k + 3^k), which is in (0, 1).
+            // 10^n*d is not an integer, so the digits of 6 - d are the nines' complement.
             let k = if printed { n } else { 100 * n } + 2;
-            let a = N::from(3u8).pow(k);
-            let b = N::from(5u8).pow(k);
-            let c = N::from(6u8).pow(k);
-            let den = &a + &b + c;
-            let scale = dec(n);
-            let deficit = ((&scale * (a * N::from(3u8) + b)) + &den - N::from(1u8)) / den;
-            return (pad_digits(scale - deficit, n), true);
+            let (a, b, c) = (power(f(3), k, p), power(f(5), k, p), power(f(6), k, p));
+            let d = (&b + f(3) * &a) / (a + b + c);
+            if d < f(1) >> (4 * n) as isize {
+                return ("9".repeat(n as usize), true); // 0 < d < 10^-n
+            }
+            let (digits, settled) = settle(fraction(d, n + GUARD));
+            let digits = digits.bytes().map(|c| (b'0' + b'9' - c) as char);
+            return (digits.collect(), settled);
         }
         15 => harmonic_range(10 * n, p),
         16 => {
@@ -284,7 +272,7 @@ fn solve(id: u8, n: usize, p: usize, printed: bool) -> (String, bool) {
                 j = (j * power(f(k) / f(2 * k + 1), 3, p) + f(21 * k - 8)) >> 3isize;
             }
             let val = pi() * pi() / f(6) - j;
-            return settle(significant(val, n as usize + GUARD));
+            return settle(significant(val, n as usize + GUARD, p));
         }
         17 => {
             let a = pi() * pi() / f(6);
@@ -335,18 +323,18 @@ fn solve(id: u8, n: usize, p: usize, printed: bool) -> (String, bool) {
             x
         }
         22 => integral(p),
-        23 => return (fibonomial(n as usize), true),
-        24 => return settle(significant(matrix(n as usize, p).abs(), 10 + GUARD)),
+        23 => return settle(significant(fibonomial(n as usize, p), 10 + GUARD, p)),
+        24 => return settle(significant(matrix(n as usize, p), 10 + GUARD, p)),
         _ => unreachable!(),
     };
-    settle(fraction(x, n + GUARD as usize))
+    settle(fraction(x, n + GUARD))
 }
 fn answer(id: u8, n: usize, printed: bool) -> String {
     // Each decimal digit takes log2(10) < 3.322 bits. The rest covers the guard
     // digits, rounding errors, and integer parts or cancellation in some problems.
     let mut p = match id {
         20 => (n * 345).div_ceil(100) + 100,
-        24 => 100, // ten digits of a well-conditioned system, at any dimension
+        23 | 24 => 100, // ten digits, and C24 is well conditioned at any dimension
         _ => {
             (n * 3322).div_ceil(1000)
                 + 64
@@ -363,7 +351,8 @@ fn answer(id: u8, n: usize, printed: bool) -> String {
     let mut previous = None;
     loop {
         let (digits, settled) = solve(id, n, p, printed);
-        // Agreement settles an answer that really does continue in 0s or 9s.
+        // Agreement settles an answer that really does continue in 0s or 9s,
+        // such as the exact integers in small C23 cases.
         if settled || (!digits.is_empty() && previous.as_ref() == Some(&digits)) {
             return digits;
         }

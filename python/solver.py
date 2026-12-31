@@ -32,26 +32,21 @@ def fraction_digits(x, n):
 
 def leading_digits(x, n):
     """First n significant digits of |x|, truncated."""
-    man, exp = abs(x).man_exp
-    shift = n + 2 - int(mp.mag(x) * 0.3010299956639812)
-    top, bottom = MPZ(man), MPZ(1)
-    if shift >= 0:
-        top *= MPZ(10)**shift
-    else:
-        bottom *= MPZ(10)**-shift
-    if exp >= 0:
-        top <<= exp
-    else:
-        bottom <<= -exp
-    return str(top // bottom)[:n]
+    shift = n + 2 - math.floor(mp.mag(x) * math.log10(2))
+    return str(int(abs(x) * mpf(10)**shift))[:n]
 
 
 def recurrence(n, printed):
-    """Exact digits of 6-d, where d=(5^k+3*3^k)/(6^k+5^k+3^k) is in (0,1)."""
+    """Digits of 6-d, where d=(5^k+3*3^k)/(6^k+5^k+3^k) is in (0,1).
+
+    10^n*d is not an integer, so the digits of 6-d are the nines' complement of d's."""
     k = (n if printed else 100 * n) + 2
-    a, b, c = MPZ(3)**k, MPZ(5)**k, MPZ(6)**k
-    scale = MPZ(10)**n
-    return str(scale - 1 - scale * (b + 3 * a) // (a + b + c)).zfill(n)
+    a, b, c = mpf(3)**k, mpf(5)**k, mpf(6)**k
+    d = (b + 3 * a) / (a + b + c)
+    if mp.mag(d) < -4 * n:  # 0 < d < 10^-n
+        return "9" * n, True
+    digits, settled = settle(fraction_digits(d, n + GUARD))
+    return digits.translate(str.maketrans("0123456789", "9876543210")), settled
 
 
 def compose(u):
@@ -74,30 +69,27 @@ def integral():
     return mp.fsum(x / (2 * i + 2) for i, x in enumerate(a))
 
 
-def fibonacci(count):
-    fib = [MPZ(0), MPZ(1)]
-    while len(fib) < count:
-        fib.append(fib[-1] + fib[-2])
-    return fib
-
-
 def fibonomial(n):
-    """The C23 entry is an exact integer."""
-    fib = fibonacci(2 * n)
-    top = bottom = MPZ(1)
+    """The C23 entry, as a product of Fibonacci numbers."""
+    fib = [mpf(0), mpf(1)]
+    while len(fib) < 2 * n:
+        fib.append(fib[-1] + fib[-2])
+    top = bottom = mpf(1)
     for x in fib[n - 1:2 * n - 5]:
         top *= x
     for x in fib[1:n - 3]:
         bottom *= x
-    value = (top // bottom)**2 * fib[2 * n - 4]
+    value = (top / bottom)**2 / 2 * fib[2 * n - 4]
     for x in fib[2 * n - 5:2 * n - 1]:
         value *= x
-    return str(value * 5)[:10].ljust(10, "0")  # value/2 and 5*value share digits
+    return value
 
 
 def matrix_entry(n):
     """Solve (I+X)v=e_n by elimination and return v_(n-1)."""
-    fib = fibonacci(2 * n)
+    fib = [MPZ(0), MPZ(1)]
+    while len(fib) < 2 * n:
+        fib.append(fib[-1] + fib[-2])
     rows = [[1 / mpf(fib[i + j + 1]) + (i == j) for j in range(n)] + [mpf(i == n - 1)]
             for i in range(n)]
     for k in range(n - 1):
@@ -135,7 +127,7 @@ def partial_quotient(x, n):
     return answer, True
 
 
-def solve(problem, n):
+def solve(problem, n, printed=False):
     """Return the digits and whether they are settled at this precision."""
     one = mpf(1)
     match problem:
@@ -169,13 +161,15 @@ def solve(problem, n):
             x = one / 2
             for _ in range(n):
                 x = x * (1 - x) * 3999 / 1000
+        case 14:
+            return recurrence(n, printed)
         case 15:
             m = 10 * n
             x = mp.digamma(m * m + 1) - mp.digamma(m)
         case 16:
             x = one
             for k in range(n, 0, -1):
-                x = (x * k**3 / (2 * k + 1)**3 + (21 * k - 8)) / 8
+                x = (x * (mpf(k) / (2 * k + 1))**3 + (21 * k - 8)) / 8
             return settle(leading_digits(mp.pi**2 / 6 - x, n + GUARD))
         case 17:
             a, b = mp.pi**2 / 6, mp.zeta(3)
@@ -198,6 +192,8 @@ def solve(problem, n):
                 bits *= 2
         case 22:
             x = integral()
+        case 23:
+            return settle(leading_digits(fibonomial(n), 10 + GUARD))
         case 24:
             return settle(leading_digits(matrix_entry(n), 10 + GUARD))
     return settle(fraction_digits(x, n + GUARD))
@@ -206,12 +202,8 @@ def solve(problem, n):
 def answer(problem, n, printed):
     if problem == 10:
         return "0" * n
-    if problem == 14:
-        return recurrence(n, printed)
-    if problem == 23:
-        return fibonomial(n)
-    if problem == 24:
-        mp.prec = 100  # ten digits of a well-conditioned system, at any dimension
+    if problem >= 23:
+        mp.prec = 100  # ten digits, and C24 is well conditioned at any dimension
     elif problem == 20:
         mp.prec = (n * 345 + 99) // 100 + 100
     else:
@@ -221,8 +213,9 @@ def answer(problem, n, printed):
         mp.prec = (n * 3322 + 999) // 1000 + 64 + extra.get(problem, 0)
     previous = None
     while True:
-        result, settled = solve(problem, n)
-        # Agreement settles an answer that really does continue in 0s or 9s.
+        result, settled = solve(problem, n, printed)
+        # Agreement settles an answer that really does continue in 0s or 9s, such as
+        # the exact integers in small C23 cases.
         if settled or (result and result == previous):
             return result
         previous = result

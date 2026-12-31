@@ -11,12 +11,12 @@ import subprocess
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-BIN = {"mpfr": ROOT / "mpfr", "malachite": ROOT / "malachite/target/release",
+BIN = {"mpfr": ROOT / "native/mpfr/solver", "mpfr-tuned": ROOT / "mpfr", "malachite": ROOT / "malachite/target/release",
        "dashu": ROOT / "dashu/target/release",
        "arb": ROOT / "native/arb/solver", "cln": ROOT / "native/cln/solver",
        "libbf": ROOT / "native/libbf/solver",
        "mpmath-gmpy2": ROOT / "python/.venv/bin/python", "mpmath-python": ROOT / "python/.venv/bin/python"}
-NAMES = {"mpfr": "MPFR", "malachite": "Malachite", "dashu": "Dashu", "arb": "Arb", "cln": "CLN", "libbf": "libbf",
+NAMES = {"mpfr": "MPFR", "mpfr-tuned": "MPFR (tuned)", "malachite": "Malachite", "dashu": "Dashu", "arb": "Arb", "cln": "CLN", "libbf": "libbf",
          "mpmath-gmpy2": "mpmath (gmpy2)", "mpmath-python": "mpmath (pure Python)"}
 # This variable makes mpmath ignore gmpy2 and use Python integers.
 ENV = {"mpmath-python": {**os.environ, "MPMATH_NOGMPY": "1"}}
@@ -43,7 +43,7 @@ def invoke(impl, problem, size, timeout, iterations=1):
     cmd = [BIN[impl] / problem, str(size)]
     if impl == "dashu":
         cmd = [BIN[impl] / "many-digits-dashu", problem, str(size)]
-    elif impl in ("arb", "cln", "libbf"):
+    elif impl in ("mpfr", "arb", "cln", "libbf"):
         cmd = [BIN[impl], problem, str(size)]
     elif impl.startswith("mpmath"):
         cmd = [BIN[impl], ROOT / "python/solver.py", problem, str(size)]
@@ -120,7 +120,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True, help="new results directory")
     parser.add_argument("--rounds", type=int, help="measured rounds per case (default: the fewest balanced rounds of at least six)")
     parser.add_argument("--timeout", type=float, default=120, help="seconds per invocation")
-    parser.add_argument("--impls", nargs="+", choices=BIN, default=list(BIN), help="implementations; mpfr is always the baseline")
+    parser.add_argument("--impls", nargs="+", choices=BIN, default=list(BIN), help="implementations; mpfr, from the shared native source, is always the baseline")
     parser.add_argument("--tiers", nargs="+", choices=("medium", "large", "xlarge"), default=["medium", "large"])
     parser.add_argument("--problems", nargs="+", choices=[f"c{i:02}" for i in range(1, 25)], help="run only these problems")
     parser.add_argument("--loop-ms", type=float, default=100,
@@ -201,6 +201,9 @@ def main():
              f"Each cell reports the median wall time in milliseconds over {args.rounds} runs per implementation, "
              "with the ratio to the MPFR median in parentheses. Startup is the median time to print ten zeros, "
              "and every cell includes it. Every timed output matched byte for byte.", ""]
+    if "mpfr-tuned" in impls:
+        lines += ["MPFR uses the same source file as Arb, CLN, and libbf, with only standard full-precision calls. "
+                  "MPFR (tuned) is the port of the competition programs, which use faster methods on some problems.", ""]
     if args.loop_ms:
         lines[-1:] = ["", "The second pair of tables in each tier times further answers in a running program. Each cell is "
                       "(T(N) − T(1)) / (N − 1), where T(N) is the median wall time to compute the answer N times in one "
